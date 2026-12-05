@@ -1,0 +1,13 @@
+.plugin-controls{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 12px;border-bottom:1px solid rgba(255,255,255,.08);font-size:12px;color:#9aa4b2}
+.plugin-controls>span{font-weight:700;letter-spacing:.12em;color:#718096;margin-right:4px}
+.plugin-toggle{border:1px solid rgba(255,255,255,.12);border-radius:999px;padding:5px 11px;background:#202632;color:#aeb8c7;font:inherit;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.plugin-toggle:hover:not(:disabled){color:#fff;border-color:#6578c8}
+.plugin-toggle.is-enabled{background:rgba(59,103,220,.18);border-color:#526fc7;color:#c4d3ff}
+.plugin-toggle:disabled{cursor:default;opacity:.8}
+.plugin-activity{padding:4px 12px;color:#8ea4ff;font-size:11px}
+.plugin-status-badge{display:flex;align-items:flex-start;gap:10px;margin:8px 12px;padding:11px 12px;background:rgba(31,41,55,.82);border:1px solid rgba(148,163,184,.2);border-radius:10px;color:#d1d5db;font:12px ui-monospace,SFMono-Regular,Consolas,monospace}
+.plugin-status-icon{color:#fbbf24;animation:plugin-pulse 1.2s ease-in-out infinite}
+.plugin-status-content{min-width:0;flex:1}
+.plugin-status-title{font-weight:700;color:#fcd34d}
+.plugin-status-badge pre{margin:6px 0 0;max-height:110px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;color:#9ca3af;font-size:10px}
+@keyframes plugin-pulse{50%{opacity:.4}}

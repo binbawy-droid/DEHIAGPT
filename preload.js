@@ -1,0 +1,58 @@
+const { contextBridge, ipcRenderer } = require("electron");
+
+contextBridge.exposeInMainWorld("cyberspace", {
+  listMemory: () => ipcRenderer.invoke("memory:list"),
+  deleteMemory: url => ipcRenderer.invoke("memory:delete", url),
+  selectAndIngestPdf: () => ipcRenderer.invoke("docs:selectPdf"),
+  openPdf: () => ipcRenderer.invoke("dialog:openPdf"),
+  ingestPdf: filePath => ipcRenderer.invoke("docs:ingestPdf", { filePath }),
+  status: () => ipcRenderer.invoke("app:status"),
+  loadChats: () => ipcRenderer.invoke("chats:load"),
+  saveChats: chats => ipcRenderer.invoke("chats:save", chats),
+  openFiles: () => ipcRenderer.invoke("dialog:openFiles"),
+  setApiKey: key => ipcRenderer.invoke("auth:set-key", key),
+  listModels: () => ipcRenderer.invoke("models:list"),
+  listProviders: () => ipcRenderer.invoke("providers:list"),
+  saveKey: (provider, key) => ipcRenderer.invoke("keys:save", { provider, key }),
+  listKeys: () => ipcRenderer.invoke("keys:list"),
+  saveProvider: provider => ipcRenderer.invoke("providers:save", provider),
+  deleteProvider: id => ipcRenderer.invoke("providers:delete", id),
+  testProvider: id => ipcRenderer.invoke("providers:test", id),
+  getCodingAgents: () => ipcRenderer.invoke("agents:status"),
+  installCodingAgent: id => ipcRenderer.invoke("agents:install", id),
+  generate3DSite: payload => ipcRenderer.invoke("studio:generate3d", payload),
+  onStudioStatus: callback => ipcRenderer.on("studio:status", (_event, value) => callback(value)),
+  loadBotLibrary: () => ipcRenderer.invoke("bot-library:load"),
+  saveBotLibrary: items => ipcRenderer.invoke("bot-library:save", items),
+  startBot: payload => ipcRenderer.invoke("bot:start", payload),
+  stopBot: () => ipcRenderer.invoke("bot:stop"),
+  onBotLog: callback => { const listener = (_event, value) => callback(value); ipcRenderer.on("bot:log", listener); return () => ipcRenderer.removeListener("bot:log", listener); },
+  listProjects: () => ipcRenderer.invoke("projects:list"),
+  createProject: name => ipcRenderer.invoke("projects:create", name),
+  listFiles: (project, folder) => ipcRenderer.invoke("files:list", project, folder),
+  readFile: (project, file) => ipcRenderer.invoke("files:read", project, file),
+  writeFile: (project, file, content) => ipcRenderer.invoke("files:write", project, file, content),
+  sendChat: payload => ipcRenderer.send("chat:send", payload),
+  onChunk: callback => ipcRenderer.on("chat:chunk", (_event, value) => callback(value)),
+  onInfo: callback => ipcRenderer.on("chat:info", (_event, value) => callback(value)),
+  onPluginStart: callback => { const listener = (_event, value) => callback(value); ipcRenderer.on("chat:plugin-start", listener); return () => ipcRenderer.removeListener("chat:plugin-start", listener); },
+  onPluginEnd: callback => { const listener = (_event, value) => callback(value); ipcRenderer.on("chat:plugin-end", listener); return () => ipcRenderer.removeListener("chat:plugin-end", listener); },
+  onDone: callback => { ipcRenderer.on("chat:done", callback); return () => ipcRenderer.removeListener("chat:done", callback); },
+  onHistory: callback => ipcRenderer.on("chat:history", (_event, value) => callback(value)),
+  onError: callback => { const listener = (_event, value) => callback(value); ipcRenderer.on("chat:error", listener); return () => ipcRenderer.removeListener("chat:error", listener); },
+  onWorkspaceRefresh: callback => ipcRenderer.on("workspace:refresh", callback)
+});
+
+// Compatibility bridge for the simpler window.ai renderer API.
+contextBridge.exposeInMainWorld("ai", {
+  openPdf: () => ipcRenderer.invoke("dialog:openPdf"),
+  ingestPdf: filePath => ipcRenderer.invoke("docs:ingestPdf", { filePath }),
+  loadChats: () => ipcRenderer.invoke("chats:load"),
+  saveChats: chats => ipcRenderer.invoke("chats:save", chats),
+  saveKey: (provider, key) => ipcRenderer.invoke("keys:save", { provider, key }),
+  getConfiguredKeys: () => ipcRenderer.invoke("keys:list"),
+  send: payload => ipcRenderer.send("chat:send", payload),
+  onChunk: callback => ipcRenderer.on("chat:chunk", (_event, value) => callback(value)),
+  onDone: callback => ipcRenderer.on("chat:done", callback),
+  onError: callback => ipcRenderer.on("chat:error", (_event, error) => callback(error))
+});
