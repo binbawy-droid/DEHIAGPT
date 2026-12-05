@@ -63,10 +63,15 @@ export default function ProviderManager({ onModelsChange }) {
     setBusy(true);
     setError("");
     try {
-      const [p, m] = await Promise.all([apiRequest("providers"), apiRequest("models")]);
+      const [p, m, free] = await Promise.all([
+        apiRequest("providers"),
+        apiRequest("models"),
+        apiRequest("free_models").catch(() => ({ models: [] })),
+      ]);
       setProviders(p.providers || []);
-      setModels(m.models || []);
-      onModelsChange?.(m.models || []);
+      const combined = [...(m.models || []), ...(free.models || [])];
+      setModels(combined);
+      onModelsChange?.(combined);
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
@@ -249,6 +254,17 @@ export default function ProviderManager({ onModelsChange }) {
         <p style={muted}>Inspired by FreeLLMAPI's key-management workflow; implemented against DEHIAGPT's own account vault and gateway.</p>
       </div>
       <button className="icon-btn" onClick={refresh} aria-label="Refresh provider keys" disabled={busy}><RefreshCw size={15}/></button>
+    </div>
+
+    <div style={{padding:"12px 13px",margin:"12px 0",border:"1px solid var(--line)",borderRadius:10,background:"var(--soft)"}}>
+      <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:8}}>
+        <strong style={{fontSize:12}}>Free models · No API key</strong>
+        <span style={{fontSize:10,color:"var(--muted)"}}>{models.filter(model => model.is_free).length} available</span>
+      </div>
+      <p style={{...muted,margin:"6px 0 8px"}}>Public shared inference. Select one from the chat model picker. Free capacity can be queued, rate-limited, or temporarily unavailable.</p>
+      <div style={{display:"flex",flexWrap:"wrap",gap:5}}>
+        {models.filter(model => model.is_free).slice(0,8).map(model => <span key={model.id} style={{fontSize:10,padding:"5px 7px",borderRadius:6,border:"1px solid var(--line)",background:"var(--panel)"}}>{model.display_name}</span>)}
+      </div>
     </div>
 
     {!showNewKey ? <button className="primary-wide" onClick={() => {setShowNewKey(true);setError("");setStatus("");}} style={{margin:"13px 0 16px"}}><Plus size={15} style={{verticalAlign:"middle",marginRight:7}}/>New provider key</button> :
