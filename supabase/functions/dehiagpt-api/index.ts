@@ -141,8 +141,9 @@ Deno.serve(async (req: Request) => {
       if (!providers.length || providers[0].status !== "active") {
         return json({ error: "Provider key not found or inactive" }, 404);
       }
-      const baseUrl = String(providers[0].base_url ?? "").replace(/\\/$/, "");
-      if (!/^https:\\/\\//i.test(baseUrl)) return json({ error: "Provider URL must use HTTPS" }, 400);
+      const rawBaseUrl = String(providers[0].base_url ?? "");
+      const baseUrl = rawBaseUrl.endsWith("/") ? rawBaseUrl.slice(0, -1) : rawBaseUrl;
+      if (!baseUrl.toLowerCase().startsWith("https://")) return json({ error: "Provider URL must use HTTPS" }, 400);
       const apiKey = await decryptSecret(providers[0].encrypted_secret);
       const upstream = await fetch(`${baseUrl}/models`, {
         method: "GET",
