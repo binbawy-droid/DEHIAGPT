@@ -1,5 +1,4 @@
 // DEHIAGPT-owned provider metadata. Signup links are references for key setup; they do not imply adapter support.
-// This is DEHIAGPT-owned metadata, not copied provider implementation code.
 // "openai-compatible" means the current hosted gateway can attempt the standard
 // /models and /chat/completions routes. "adapter-required" is visible but not
 // enabled until a native protocol/authentication adapter is implemented and tested.
@@ -39,3 +38,9 @@ export const PROVIDER_CATALOG = [
 ];
 
 export const PROVIDER_BY_ID = Object.fromEntries(PROVIDER_CATALOG.map((provider) => [provider.id, provider]));
+
+export const GATEWAY_ENABLED_PROVIDER_IDS = Object.freeze([
+  "openai", "anthropic", "google", "groq", "cerebras", "mistral", "openrouter",
+  "github-models", "cloudflare", "cohere", "zai", "nvidia", "huggingface",
+  "ollama-cloud", "llm7", "siliconflow"
+]);
