@@ -17,7 +17,7 @@ function providerHeaders(providerId: string, apiKey: string): Record<string, str
     : { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" };
 }
 function anthropicMessages(messages: any[]) {
-  const system = messages.filter((m) => m?.role === "system").map((m) => String(m.content ?? "")).join("\\n");
+  const system = messages.filter((m) => m?.role === "system").map((m) => String(m.content ?? "")).join("\n");
   const converted = messages.filter((m) => m?.role === "user" || m?.role === "assistant")
     .map((m) => ({ role: m.role, content: String(m.content ?? "") }));
   return { system, messages: converted };
@@ -172,7 +172,7 @@ Deno.serve(async (req: Request) => {
       const source = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : [];
       const discovered = source.map((item: any) => {
         const id = String(item?.id ?? item?.name ?? "").trim();
-        return id ? { model_id: id, display_name: String(item?.name ?? id), owned_by: item?.owned_by ?? null } : null;
+        return id ? { model_id: id, display_name: String(item?.display_name ?? item?.name ?? id), owned_by: item?.owned_by ?? null } : null;
       }).filter(Boolean);
       return json({ models: discovered, count: discovered.length });
     }
@@ -229,7 +229,7 @@ Deno.serve(async (req: Request) => {
           return json({ error: payload?.error?.message || payload?.message || `Anthropic request failed (${upstream.status})` }, upstream.status);
         }
         const content = Array.isArray(payload?.content) ? payload.content
-          .filter((block: any) => block?.type === "text").map((block: any) => block.text).join("\\n") : "";
+          .filter((block: any) => block?.type === "text").map((block: any) => block.text).join("\n") : "";
         return json({ choices: [{ message: { role: "assistant", content } }], provider: "anthropic", model: payload?.model ?? models[0].model_id });
       }
       const upstream = await fetch(`${baseUrl}/chat/completions`, {
