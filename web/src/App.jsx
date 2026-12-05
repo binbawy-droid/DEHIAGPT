@@ -98,7 +98,7 @@ export default function App() {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || ("Model request failed (" + response.status + ")"));
-      const answer = payload.choices?.[0]?.message?.content || payload.output_text || "The provider returned no text response.";
+      const answer = payload.choices?.[0]?.message?.content || payload.output_text || (Array.isArray(payload.content) ? payload.content.filter(block => block?.type === "text").map(block => block.text).join("\n") : "") || "The provider returned no text response.";
       setMessages(old => [...old, { role: "assistant", content: answer }]);
       setNotice("Response received from " + activeModel + ".");
     } catch (error) {
