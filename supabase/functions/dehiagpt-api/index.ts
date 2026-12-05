@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { getProviderDiscoveryConfig, normalizeProviderModels, getProviderChatConfig, normalizeCohereChat } from "./adapters.mjs";
 import { validateProviderUrl, providerFetch, readJsonBody, validateChatMessages } from "./security.mjs";
+import { LLMFAUCET_MODELS, normalizeHordeModels, getKeylessChatConfig } from "./free-models.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -112,37 +113,18 @@ Deno.serve(async (req: Request) => {
     const schemaHeaders = { "Accept-Profile": "dehiagpt", "Content-Profile": "dehiagpt" };
 
     if (req.method === "GET" && action === "free_models") {
-      const freeModels: any[] = [
-        { id: "free:llmfaucet:auto", provider_id: "llmfaucet-free", model_id: "auto", display_name: "Free · Auto (balanced)", base_url: "https://api.llmfaucet.dev/v1", is_free: true, capabilities: ["text"] },
-        { id: "free:llmfaucet:auto:fast", provider_id: "llmfaucet-free", model_id: "auto:fast", display_name: "Free · Auto Fast", base_url: "https://api.llmfaucet.dev/v1", is_free: true, capabilities: ["text"] },
-        { id: "free:llmfaucet:auto:smart", provider_id: "llmfaucet-free", model_id: "auto:smart", display_name: "Free · Auto Smart", base_url: "https://api.llmfaucet.dev/v1", is_free: true, capabilities: ["text"] },
-        { id: "free:llmfaucet:auto:coding", provider_id: "llmfaucet-free", model_id: "auto:coding", display_name: "Free · Auto Coding", base_url: "https://api.llmfaucet.dev/v1", is_free: true, capabilities: ["text", "code"] },
-      ];
-      const discovered: any[] = [];
       const results = await Promise.allSettled([
         providerFetch("aihorde", "https://oai.aihorde.net/v1/models", {
           method: "GET",
           headers: { Authorization: "Bearer 0000000000", "X-Title": "DEHIAGPT" },
         }),
       ]);
+      let hordeModels: any[] = [];
       if (results[0].status === "fulfilled" && results[0].value.ok) {
         const payload = await results[0].value.json().catch(() => ({}));
-        for (const item of (Array.isArray(payload?.data) ? payload.data : []).slice(0, 30)) {
-          const workers = Number(item?.x_horde?.workers ?? 0);
-          if (typeof item?.id !== "string" || !item.id || workers < 1) continue;
-          discovered.push({
-            id: "free:aihorde:" + encodeURIComponent(item.id),
-            provider_id: "aihorde-free",
-            model_id: item.id,
-            display_name: "AI Horde · " + item.id,
-            base_url: "https://oai.aihorde.net/v1",
-            is_free: true,
-            capabilities: ["text"],
-            availability: workers + " online worker(s)",
-          });
-        }
+        hordeModels = normalizeHordeModels(payload);
       }
-      return json({ models: [...freeModels, ...discovered], sources: { llmfaucet: "public", aihorde: discovered.length ? "available" : "temporarily_unavailable" } });
+      return json({ models: [...LLMFAUCET_MODELS, ...hordeModels], sources: { llmfaucet: "public", aihorde: hordeModels.length ? "available" : "temporarily_unavailable" } });
     }
 
     if (req.method === "GET" && action === "providers") {
@@ -290,25 +272,18 @@ Deno.serve(async (req: Request) => {
       if (!modelId || !messages.length) return json({ error: "Model and messages are required" }, 400);
       const freeProvider = String(input.provider_id ?? "");
       if (freeProvider === "llmfaucet-free" || freeProvider === "aihorde-free") {
-        const isHorde = freeProvider === "aihorde-free";
-        const upstream = await providerFetch(
-          isHorde ? "aihorde" : "llmfaucet",
-          isHorde ? "https://oai.aihorde.net/v1/chat/completions" : "https://api.llmfaucet.dev/v1/chat/completions",
-          {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              ...(isHorde ? { Authorization: "Bearer 0000000000", "X-Title": "DEHIAGPT", "Client-Agent": "DEHIAGPT:1.0" } : {}),
-            },
-            body: JSON.stringify({
-              model: modelId.slice(0, 160),
-              messages,
-              stream: false,
-              max_tokens: 1024,
-            }),
-          },
-          isHorde ? 120_000 : 45_000,
-        );
+        let request;
+        try { request = getKeylessChatConfig(freeProvider, modelId, messages); }
+        catch (error) {
+          return json({ error: error instanceof Error && error.message === "INVALID_KEYLESS_CHAT"
+            ? "The selected free model request is invalid."
+            : "This free model provider is not supported." }, 400);
+        }
+        const upstream = await providerFetch(request.provider, request.url, {
+          method: "POST",
+          headers: request.headers,
+          body: JSON.stringify(request.body),
+        }, request.timeoutMs);
         const raw = await upstream.text();
         if (!upstream.ok) {
           const detail = upstream.status === 429 ? "The free model is rate-limited. Wait and retry." :
@@ -317,7 +292,8 @@ Deno.serve(async (req: Request) => {
           return json({ error: detail }, upstream.status === 429 ? 429 : 502);
         }
         let payload: any = {};
-        try { payload = JSON.parse(raw); } catch { return json({ error: "The free model returned an invalid response." }, 502); }
+        try { payload = JSON.parse(raw); }
+        catch { return json({ error: "The free model returned an invalid response." }, 502); }
         return json(payload);
       }
       const models = await db(`models?id=eq.${encodeURIComponent(modelId)}&user_id=eq.${user.id}&select=id,model_id,base_url,provider_key_id,provider_id`, "GET", undefined, schemaHeaders);
