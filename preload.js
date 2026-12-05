@@ -11,8 +11,6 @@ contextBridge.exposeInMainWorld("cyberspace", {
   loadChats: () => ipcRenderer.invoke("chats:load"),
   saveChats: chats => ipcRenderer.invoke("chats:save", chats),
   openFiles: () => ipcRenderer.invoke("dialog:openFiles"),
-  setApiKey: key => ipcRenderer.invoke("auth:set-key", key),
-  listModels: () => ipcRenderer.invoke("models:list"),
   listProviders: () => ipcRenderer.invoke("providers:list"),
   saveKey: (provider, key) => ipcRenderer.invoke("keys:save", { provider, key }),
   listKeys: () => ipcRenderer.invoke("keys:list"),
