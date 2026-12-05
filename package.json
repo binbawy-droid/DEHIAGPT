@@ -1,67 +1,83 @@
 {
-    "name": "dehiagpt",
-    "version": "1.0.0",
-    "description": "DEHIAGPT - AI coding workspace",
-    "main": "main.js",
-    "author": "BINBAWY TECH UG",
-    "license": "UNLICENSED",
-    "scripts": {
-        "start": "npm run build && electron .",
-        "dev": "npm run build && electron .",
-        "dist": "npm run build && electron-builder",
-        "pack": "electron-builder --dir",
-        "build": "vite build"
+  "name": "dehiagpt",
+  "version": "1.0.0",
+  "description": "DEHIAGPT - AI coding workspace",
+  "main": "main.js",
+  "author": "BINBAWY TECH UG",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "npm run build && electron .",
+    "dev": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --win nsis --x64 --publish never",
+    "pack": "electron-builder --dir",
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.2.0",
+    "electron": "^39.2.7",
+    "electron-builder": "^26.18.0",
+    "vite": "^7.3.8"
+  },
+  "build": {
+    "appId": "ug.binbawy.dehiagpt",
+    "productName": "DEHIAGPT",
+    "asar": true,
+    "directories": {
+      "output": "release"
     },
-    "devDependencies": {
-        "@vitejs/plugin-react": "^5.2.0",
-        "electron": "^39.2.7",
-        "electron-builder": "^26.18.0",
-        "vite": "^7.3.8"
-    },
-    "build": {
-        "appId": "ug.binbawy.dehiagpt",
-        "productName": "DEHIAGPT",
-        "directories": {
-            "output": "release"
-        },
-        "files": [
-            "main.js",
-            "preload.js",
-            "providers.js",
-            "research-memory.js",
-            "pdf-extractor.js",
-            "plugins/**/*",
-            "dist/**/*",
-            "package.json"
-        ],
-        "win": {
-            "target": [
-                "nsis",
-                "portable"
-            ],
-            "artifactName": "DEHIAGPT-${version}.${ext}"
-        },
-        "mac": {
-            "category": "public.app-category.productivity",
-            "target": [
-                "dmg",
-                "zip"
-            ]
-        },
-        "linux": {
-            "target": [
-                "AppImage",
-                "deb"
-            ]
+    "files": [
+      "main.js",
+      "preload.js",
+      "providers.js",
+      "research-memory.js",
+      "pdf-extractor.js",
+      "plugins/**/*",
+      "dist/**/*",
+      "package.json"
+    ],
+    "npmRebuild": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
         }
+      ],
+      "artifactName": "DEHIAGPT-${version}-Setup.${ext}"
     },
-    "dependencies": {
-        "hnswlib-node": "^3.0.0",
-        "pdf-parse": "^2.4.5",
-        "react": "^19.3.1",
-        "react-dom": "^19.3.1",
-        "react-markdown": "^10.1.0",
-        "react-syntax-highlighter": "^16.1.2",
-        "remark-gfm": "^4.0.1"
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "runAfterFinish": true,
+      "deleteAppDataOnUninstall": false,
+      "shortcutName": "DEHIAGPT"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "target": [
+        "dmg",
+        "zip"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ]
     }
+  },
+  "dependencies": {
+    "hnswlib-node": "^3.0.0",
+    "pdf-parse": "^2.4.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "react-syntax-highlighter": "^16.1.2",
+    "remark-gfm": "^4.0.1"
+  }
 }
