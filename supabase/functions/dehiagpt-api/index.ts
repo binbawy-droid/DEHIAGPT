@@ -1,4 +1,5 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { getProviderDiscoveryConfig, normalizeProviderModels, getProviderChatConfig, normalizeCohereChat } from "./adapters.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -159,9 +160,12 @@ Deno.serve(async (req: Request) => {
       if (!baseUrl.toLowerCase().startsWith("https://")) return json({ error: "Provider URL must use HTTPS" }, 400);
       const apiKey = await decryptSecret(providers[0].encrypted_secret);
       const providerId = String(providers[0].provider_id ?? "");
-      const upstream = await fetch(`${baseUrl}/models`, {
+      let discovery;
+      try { discovery = getProviderDiscoveryConfig(providerId, baseUrl, apiKey); }
+      catch (error) { return json({ error: error instanceof Error ? error.message : "Invalid provider configuration" }, 400); }
+      const upstream = await fetch(discovery.url, {
         method: "GET",
-        headers: providerHeaders(providerId, apiKey),
+        headers: discovery.headers,
       });
       const raw = await upstream.text();
       let payload: any = {};
@@ -169,11 +173,7 @@ Deno.serve(async (req: Request) => {
       if (!upstream.ok) {
         return json({ error: payload?.error?.message || payload?.message || `Provider model discovery failed (${upstream.status})` }, upstream.status);
       }
-      const source = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : [];
-      const discovered = source.map((item: any) => {
-        const id = String(item?.id ?? item?.name ?? "").trim();
-        return id ? { model_id: id, display_name: String(item?.display_name ?? item?.name ?? id), owned_by: item?.owned_by ?? null } : null;
-      }).filter(Boolean);
+      const discovered = normalizeProviderModels(providerId, payload);
       return json({ models: discovered, count: discovered.length });
     }
 
@@ -231,6 +231,27 @@ Deno.serve(async (req: Request) => {
         const content = Array.isArray(payload?.content) ? payload.content
           .filter((block: any) => block?.type === "text").map((block: any) => block.text).join("\n") : "";
         return json({ choices: [{ message: { role: "assistant", content } }], provider: "anthropic", model: payload?.model ?? models[0].model_id });
+      }
+      if (providerId === "cohere" || providerId === "cloudflare") {
+        let request;
+        try { request = getProviderChatConfig(providerId, baseUrl, apiKey, models[0].model_id, messages); }
+        catch (error) { return json({ error: error instanceof Error ? error.message : "Invalid provider configuration" }, 400); }
+        const upstream = await fetch(request.url, {
+          method: "POST",
+          headers: request.headers,
+          body: JSON.stringify(request.body),
+        });
+        const raw = await upstream.text();
+        let payload: any = {};
+        try { payload = JSON.parse(raw); } catch { /* provider error response */ }
+        if (!upstream.ok) {
+          return json({ error: payload?.message || payload?.error?.message || payload?.errors?.[0]?.message || `${providerId} request failed (${upstream.status})` }, upstream.status);
+        }
+        if (providerId === "cohere") return json(normalizeCohereChat(payload, models[0].model_id));
+        return new Response(raw, {
+          status: upstream.status,
+          headers: { ...cors, "Content-Type": upstream.headers.get("Content-Type") ?? "application/json" },
+        });
       }
       const upstream = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",

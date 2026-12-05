@@ -10,6 +10,8 @@ on:
       - "preload.js"
       - "providers.js"
       - "package.json"
+      - "tests/**"
+      - "supabase/functions/dehiagpt-api/**"
   push:
     branches: [main]
     paths:
@@ -34,6 +36,7 @@ jobs:
           cache: npm
           cache-dependency-path: web/package.json
       - run: npm install
+      - run: npm --prefix .. test
       - run: npm run build
 
   desktop:
@@ -44,4 +47,5 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: npm test
       - run: npm run build
