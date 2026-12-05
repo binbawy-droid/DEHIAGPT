@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld("cyberspace", {
   openPdf: () => ipcRenderer.invoke("dialog:openPdf"),
   ingestPdf: filePath => ipcRenderer.invoke("docs:ingestPdf", { filePath }),
   status: () => ipcRenderer.invoke("app:status"),
+  detectEnvironment: () => ipcRenderer.invoke("environment:detect"),
   loadChats: () => ipcRenderer.invoke("chats:load"),
   saveChats: chats => ipcRenderer.invoke("chats:save", chats),
   openFiles: () => ipcRenderer.invoke("dialog:openFiles"),
