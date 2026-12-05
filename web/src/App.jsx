@@ -87,6 +87,7 @@ export default function App() {
     setNotice("Sending your request to the selected provider…");
     try {
       const { data } = await supabase.auth.getSession();
+      const selectedModel = models.find(model => model.id === activeModelId);
       const response = await fetch(import.meta.env.VITE_SUPABASE_URL + "/functions/v1/dehiagpt-api?action=chat", {
         method: "POST",
         headers: {
@@ -94,7 +95,6 @@ export default function App() {
           Authorization: "Bearer " + data.session.access_token,
           "Content-Type": "application/json"
         },
-        const selectedModel = models.find(model => model.id === activeModelId);
         body: JSON.stringify({
           model_id: selectedModel?.is_free ? selectedModel.model_id : activeModelId,
           ...(selectedModel?.is_free ? { provider_id: selectedModel.provider_id } : {}),
