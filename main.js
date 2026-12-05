@@ -543,7 +543,11 @@ ipcMain.on("chat:send", async (event, payload = {}) => {
   const project = payload.project;
   const enabledPlugins = Array.isArray(payload.enabledPlugins) ? payload.enabledPlugins.filter(id => PLUGIN_TOOLS.some(t => t.function.name === id)).slice(0, 10) : [];
   const pluginNames = new Set(PLUGIN_TOOLS.map(t => t.function.name));
-  const activeTools = TOOLS.filter(t => !pluginNames.has(t.function.name)).concat(PLUGIN_TOOLS.filter(t => enabledPlugins.includes(t.function.name)));
+  const lastUserText = String([...(Array.isArray(payload.messages) ? payload.messages : [])].reverse().find(m => m?.role === "user")?.content || "");
+  const wantsCodingTools = /\b(code|coding|program|debug|bug|fix|refactor|build|create|implement|edit|write file|read file|terminal|command|python|javascript|typescript|react|node|npm|electron|sql|api|database|deploy|compile|test|run)\b/i.test(lastUserText);
+  const wantsResearchTools = /\b(search|research|latest|current|today|news|source|citation|compare|look up|find online|website|url|browse)\b/i.test(lastUserText);
+  const quickChatMode = !wantsCodingTools && !wantsResearchTools && !lastUserText.includes("ATTACHED FILE:");
+  const activeTools = quickChatMode ? [] : TOOLS.filter(t => !pluginNames.has(t.function.name)).concat(PLUGIN_TOOLS.filter(t => enabledPlugins.includes(t.function.name)));
   const sender = event.sender;
   const emit = (channel, data) => { if (!sender.isDestroyed()) sender.send(channel, data); };
   if (!model || !Array.isArray(messages) || !project) { emit("chat:error", "Missing model, messages, or active project."); return; }
@@ -557,7 +561,9 @@ ipcMain.on("chat:send", async (event, payload = {}) => {
     const conversation = messages.map(m => ({ ...m }));
     const system = {
       role: "system",
-      content: "You are CYBERSPACE DEV TERMINAL, an autonomous software engineering agent. Work only inside the active project root. Inspect before editing, make focused changes, back up existing files, and run tests when appropriate. Use tools for file operations. Terminal commands require explicit user approval. Never claim success without tool output. For research questions, follow this workflow: (1) Search first. Prefer exa_search for neural search when enabled; otherwise use web_search, and use tavily_search when enabled and useful. (2) Read 1–2 strongest relevant results with read_url before drafting the answer. (3) read_url automatically chunks and stores extracted page text and its exact source URL in local semantic memory when embeddings are available; use remember_research only for additional supplied text and recall_research to retrieve prior sources when useful. (4) Use run_python for calculations, filtering, statistics, comparisons, and charts when it materially improves the answer. When creating charts, use matplotlib and save PNG files in the current working directory with plt.savefig('chart.png'); the app will render supported chart images inline. (5) Answer with concise reasoning and Markdown links to the actual pages you read. Cite claims near the supporting link; never invent citations or imply you opened a source you did not read. Distinguish source facts from calculations and inferences. Local Ollama nomic-embed-text embeddings are preferred; never use OpenAI embeddings without the app's explicit approval dialog. If a research tool is disabled or unavailable, state the limitation and do not fabricate results."
+      content: quickChatMode
+        ? "You are DEHIAGPT, a fast and capable AI assistant. Answer the user's question directly and accurately. Be concise by default, but explain when needed. Do not claim to browse, run code, or modify files. If a task requires those capabilities, explain that you can switch to the coding or research workflow."
+        : "You are DEHIAGPT, an AI software engineering assistant. Work only inside the active project root. Inspect before editing, make focused changes, back up existing files, and run tests when appropriate. Terminal commands require explicit user approval. Never claim success without tool output. For research, search first, read the strongest sources, cite only pages actually read, and do not invent facts or citations. Use Python only when it materially improves the result."
     };
     if (!conversation.some(m => m.role === "system")) conversation.unshift(system);
 
@@ -601,7 +607,7 @@ ipcMain.on("chat:send", async (event, payload = {}) => {
       const response = await fetch(providerConfig.baseUrl + "/chat/completions", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: "Bearer " + providerConfig.apiKey, Accept: "text/event-stream" },
-        body: JSON.stringify({ model, stream: true, messages: conversation, tools: activeTools, tool_choice: activeTools.length ? "auto" : "none", temperature: 0.2 })
+        body: JSON.stringify({ model, stream: true, messages: conversation, ...(activeTools.length ? { tools: activeTools, tool_choice: "auto" } : { tool_choice: "none" }), max_tokens: quickChatMode ? 1536 : 4096, temperature: 0.2 })
       });
       if (!response.ok) throw new Error(providerConfig.name + " request failed: HTTP " + response.status + " " + await response.text());
       const routedVia = response.headers.get("x-routed-via");
