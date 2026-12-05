@@ -10,6 +10,19 @@ const cors = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: cors });
 
+const ANTHROPIC_VERSION = "2023-06-01";
+function providerHeaders(providerId: string, apiKey: string): Record<string, string> {
+  return providerId === "anthropic"
+    ? { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION, "Content-Type": "application/json" }
+    : { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" };
+}
+function anthropicMessages(messages: any[]) {
+  const system = messages.filter((m) => m?.role === "system").map((m) => String(m.content ?? "")).join("\\n");
+  const converted = messages.filter((m) => m?.role === "user" || m?.role === "assistant")
+    .map((m) => ({ role: m.role, content: String(m.content ?? "") }));
+  return { system, messages: converted };
+}
+
 function bytesFromSecret(raw: string): Uint8Array {
   const value = raw.trim();
   if (/^[0-9a-fA-F]{64}$/.test(value)) {
@@ -135,7 +148,7 @@ Deno.serve(async (req: Request) => {
       const providerKeyId = url.searchParams.get("provider_key_id");
       if (!providerKeyId) return json({ error: "Provider id required" }, 400);
       const providers = await db(
-        `provider_keys?id=eq.${encodeURIComponent(providerKeyId)}&user_id=eq.${user.id}&select=id,base_url,encrypted_secret,status`,
+        `provider_keys?id=eq.${encodeURIComponent(providerKeyId)}&user_id=eq.${user.id}&select=id,provider_id,base_url,encrypted_secret,status`,
         "GET", undefined, schemaHeaders,
       );
       if (!providers.length || providers[0].status !== "active") {
@@ -145,9 +158,10 @@ Deno.serve(async (req: Request) => {
       const baseUrl = rawBaseUrl.endsWith("/") ? rawBaseUrl.slice(0, -1) : rawBaseUrl;
       if (!baseUrl.toLowerCase().startsWith("https://")) return json({ error: "Provider URL must use HTTPS" }, 400);
       const apiKey = await decryptSecret(providers[0].encrypted_secret);
+      const providerId = String(providers[0].provider_id ?? "");
       const upstream = await fetch(`${baseUrl}/models`, {
         method: "GET",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        headers: providerHeaders(providerId, apiKey),
       });
       const raw = await upstream.text();
       let payload: any = {};
@@ -188,16 +202,39 @@ Deno.serve(async (req: Request) => {
       const modelId = String(input.model_id ?? "");
       const messages = Array.isArray(input.messages) ? input.messages.slice(-40) : [];
       if (!modelId || !messages.length) return json({ error: "Model and messages are required" }, 400);
-      const models = await db(`models?id=eq.${encodeURIComponent(modelId)}&user_id=eq.${user.id}&select=id,model_id,base_url,provider_key_id`, "GET", undefined, schemaHeaders);
+      const models = await db(`models?id=eq.${encodeURIComponent(modelId)}&user_id=eq.${user.id}&select=id,model_id,base_url,provider_key_id,provider_id`, "GET", undefined, schemaHeaders);
       if (!models.length || !models[0].provider_key_id) return json({ error: "Model not found" }, 404);
-      const providers = await db(`provider_keys?id=eq.${encodeURIComponent(models[0].provider_key_id)}&user_id=eq.${user.id}&select=encrypted_secret,base_url,status`, "GET", undefined, schemaHeaders);
+      const providers = await db(`provider_keys?id=eq.${encodeURIComponent(models[0].provider_key_id)}&user_id=eq.${user.id}&select=encrypted_secret,base_url,status,provider_id`, "GET", undefined, schemaHeaders);
       if (!providers.length || providers[0].status !== "active") return json({ error: "Provider key unavailable" }, 400);
       const apiKey = await decryptSecret(providers[0].encrypted_secret);
       const baseUrl = String(providers[0].base_url ?? models[0].base_url ?? "").replace(/\/$/, "");
       if (!/^https:\/\//i.test(baseUrl)) return json({ error: "Provider URL must use HTTPS" }, 400);
+      const providerId = String(providers[0].provider_id ?? models[0].provider_id ?? "");
+      if (providerId === "anthropic") {
+        const converted = anthropicMessages(messages);
+        const upstream = await fetch(`${baseUrl}/messages`, {
+          method: "POST",
+          headers: providerHeaders(providerId, apiKey),
+          body: JSON.stringify({
+            model: models[0].model_id,
+            max_tokens: 2048,
+            ...(converted.system ? { system: converted.system } : {}),
+            messages: converted.messages,
+          }),
+        });
+        const raw = await upstream.text();
+        let payload: any = {};
+        try { payload = JSON.parse(raw); } catch { /* preserve provider error status */ }
+        if (!upstream.ok) {
+          return json({ error: payload?.error?.message || payload?.message || `Anthropic request failed (${upstream.status})` }, upstream.status);
+        }
+        const content = Array.isArray(payload?.content) ? payload.content
+          .filter((block: any) => block?.type === "text").map((block: any) => block.text).join("\\n") : "";
+        return json({ choices: [{ message: { role: "assistant", content } }], provider: "anthropic", model: payload?.model ?? models[0].model_id });
+      }
       const upstream = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        headers: providerHeaders(providerId, apiKey),
         body: JSON.stringify({ model: models[0].model_id, messages, stream: false }),
       });
       const payload = await upstream.text();
