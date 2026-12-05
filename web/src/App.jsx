@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "./lib/supabase.js";
 import AuthModal from "./AuthModal.jsx";
+import ProviderManager from "./ProviderManager.jsx";
 import {
   Activity, ArrowDown, ArrowUp, Atom, AudioLines, Check, ChevronDown, ChevronLeft,
   CircleHelp, Code2, Command, FileText, Globe2, Menu, MessageSquarePlus, MoreHorizontal,
@@ -21,7 +22,10 @@ export default function App() {
   const [prompt, setPrompt] = useState("");
   const [messages, setMessages] = useState([]);
   const [modelMenu, setModelMenu] = useState(false);
-  const [activeModel, setActiveModel] = useState("Add your model");
+  const [activeModel, setActiveModel] = useState("Choose model");
+  const [activeModelId, setActiveModelId] = useState("");
+  const [models, setModels] = useState([]);
+  const [chatBusy, setChatBusy] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
   const [notice, setNotice] = useState("Web workspace preview · Connect the hosted account service to enable chat");
@@ -42,7 +46,7 @@ export default function App() {
     return () => window.removeEventListener("beforeinstallprompt", handler);
   }, []);
 
-  const canSend = prompt.trim().length > 0;
+  const canSend = prompt.trim().length > 0 && !chatBusy;
   const greeting = useMemo(() => {
     const hour = new Date().getHours();
     return hour < 12 ? "Good morning." : hour < 18 ? "Good afternoon." : "Good evening.";
@@ -58,12 +62,36 @@ export default function App() {
     setInstallPrompt(null);
   }
 
-  function sendMessage(text = prompt) {
+  async function sendMessage(text = prompt) {
     const value = text.trim();
-    if (!value) return;
-    setMessages(old => [...old, { role: "user", content: value }]);
+    if (!value || chatBusy) return;
+    if (!session) { setShowAuth(true); setNotice("Sign in before sending messages to a hosted model."); return; }
+    if (!activeModelId) { setShowSettings(true); setNotice("Add a provider and model, then select it before chatting."); return; }
+    const nextMessages = [...messages, { role: "user", content: value }];
+    setMessages(nextMessages);
     setPrompt("");
-    setNotice("Your message is ready. Sign in and connect a model provider to enable hosted AI responses.");
+    setChatBusy(true);
+    setNotice("Sending your request to the selected provider…");
+    try {
+      const { data } = await supabase.auth.getSession();
+      const response = await fetch(import.meta.env.VITE_SUPABASE_URL + "/functions/v1/dehiagpt-api?action=chat", {
+        method: "POST",
+        headers: {
+          apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+          Authorization: "Bearer " + data.session.access_token,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ model_id: activeModelId, messages: nextMessages })
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || ("Model request failed (" + response.status + ")"));
+      const answer = payload.choices?.[0]?.message?.content || payload.output_text || "The provider returned no text response.";
+      setMessages(old => [...old, { role: "assistant", content: answer }]);
+      setNotice("Response received from " + activeModel + ".");
+    } catch (error) {
+      setMessages(old => [...old, { role: "assistant", content: "Request failed: " + error.message }]);
+      setNotice("The hosted model request failed. Check provider configuration and try again.");
+    } finally { setChatBusy(false); }
   }
 
   return <div className={dark ? "app dark" : "app"}>
@@ -119,8 +147,8 @@ export default function App() {
             {starterPrompts.map(({icon: Icon, title, text}) => <button className="prompt-card" key={title} onClick={() => setPrompt(text)}><span className="prompt-icon"><Icon size={18}/></span><strong>{title}</strong><span>{text}</span></button>)}
           </div>
         </div> : <div className="messages">
-          {messages.map((message, index) => <div className="message user-message" key={index}><div className="message-avatar">B</div><div><div className="message-author">You</div><p>{message.content}</p></div></div>)}
-          <div className="connect-hint"><Sparkles size={18}/><div><strong>Connect your model to continue</strong><p>Your message is saved in this conversation view. Sign in and add an API provider to receive an AI response.</p><button onClick={() => setShowSettings(true)}>Configure models <ArrowUp size={14}/></button></div></div>
+          {messages.map((message, index) => <div className="message user-message" key={index}><div className="message-avatar">B</div><div><div className="message-author">{message.role === "user" ? "You" : activeModel}</div><p>{message.content}</p></div></div>)}
+          {chatBusy && <div className="connect-hint"><Sparkles size={18}/><div><strong>Generating response…</strong><p>Waiting for the selected hosted model.</p></div></div>}
         </div>}
       </section>
 
@@ -132,13 +160,13 @@ export default function App() {
               <button className="tool-btn" onClick={() => setNotice("File attachments will be available after cloud storage is connected.")}><Plus size={17}/><span>Attach</span></button>
               <div className="model-wrap">
                 <button className="model-select" onClick={() => setModelMenu(!modelMenu)}><Sparkles size={14}/>{activeModel}<ChevronDown size={14}/></button>
-                {modelMenu && <div className="model-menu"><div className="menu-heading">MODEL LIBRARY</div><div className="empty-model"><Atom size={20}/><strong>No models connected</strong><span>Add an API provider to see its models here.</span></div><button className="menu-add" onClick={() => {setModelMenu(false);setShowSettings(true);}}><Plus size={15}/> Add provider or model</button></div>}
+                {modelMenu && <div className="model-menu"><div className="menu-heading">MODEL LIBRARY</div>{models.length ? models.map(model => <button key={model.id} className="menu-add" style={{justifyContent:"flex-start",marginBottom:5,background:activeModelId===model.id?"var(--soft)":"var(--panel)"}} onClick={()=>{setActiveModelId(model.id);setActiveModel(model.display_name);setModelMenu(false);}}><Atom size={14}/>{model.display_name}</button>) : <div className="empty-model"><Atom size={20}/><strong>No models connected</strong><span>Add an API provider and model ID to your library.</span></div>}<button className="menu-add" onClick={() => {setModelMenu(false);setShowSettings(true);}}><Plus size={15}/> Manage providers and models</button></div>}
               </div>
             </div>
             <button className="send-btn" disabled={!canSend} onClick={() => sendMessage()} aria-label="Send message"><ArrowUp size={18}/></button>
           </div>
         </div>
-        <div className="composer-foot"><span><ShieldCheck size={12}/> Preview mode · Do not enter API keys yet</span><span>DEHIAGPT can make mistakes. Verify important information.</span></div>
+        <div className="composer-foot"><span><ShieldCheck size={12}/> Provider keys are sent to the encrypted hosted vault</span><span>DEHIAGPT can make mistakes. Verify important information.</span></div>
       </div>
       <div className="status-line"><span className="status-dot"/>{notice}</div>
     </main>
@@ -146,14 +174,10 @@ export default function App() {
     {showAuth && <AuthModal onClose={() => setShowAuth(false)} onSuccess={() => { setShowAuth(false); setNotice("Signed in. Secure provider vault setup is the next step."); }} />}
 
     {showSettings && <div className="modal-backdrop" onMouseDown={e => {if(e.target===e.currentTarget)setShowSettings(false);}}>
-      <section className="settings-modal">
-        <div className="modal-head"><div><div className="eyebrow">WORKSPACE SETTINGS</div><h2>Connect your models</h2></div><button className="icon-btn" onClick={() => setShowSettings(false)}><X size={19}/></button></div>
-        <p className="modal-intro">Sign in to sync your workspace, then add API keys from the providers you use. DEHIAGPT is designed around bring-your-own-key access.</p>
-        <div className="settings-row"><span className="settings-symbol"><ShieldCheck size={18}/></span><div><strong>Encrypted key vault</strong><p>Account-isolated encrypted storage is part of the hosted backend setup.</p></div><span className="tag pending">Backend setup</span></div>
-        <div className="settings-row"><span className="settings-symbol"><Zap size={18}/></span><div><strong>Custom model providers</strong><p>OpenAI-compatible endpoints and manually entered model IDs.</p></div><span className="tag pending">Coming next</span></div>
-        <div className="settings-row"><span className="settings-symbol"><Globe2 size={18}/></span><div><strong>Use on every device</strong><p>Browser, installed PWA, and desktop app will share one account.</p></div><span className="tag pending">Coming next</span></div>
-        <button className="primary-wide" onClick={() => {setShowSettings(false);setNotice("Account authentication is the next hosted integration milestone.");}}>Continue</button>
-        <div className="security-note"><ShieldCheck size={14}/> Secure key storage is not active in this preview. Do not enter API keys until the encrypted vault is connected.</div>
+      <section className="settings-modal" style={{maxHeight:"88vh",overflowY:"auto"}}>
+        <div className="modal-head"><div><div className="eyebrow">WORKSPACE SETTINGS</div><h2>Providers & models</h2></div><button className="icon-btn" onClick={() => setShowSettings(false)}><X size={19}/></button></div>
+        <p className="modal-intro">Connect your own provider API keys. Keys are encrypted by the hosted service and are not stored in browser storage. Add model IDs manually; each model appears in the chat selector.</p>
+        {session ? <ProviderManager onModelsChange={setModels}/> : <><p className="modal-intro">Sign in to manage your encrypted provider vault.</p><button className="primary-wide" onClick={()=>{setShowSettings(false);setShowAuth(true);}}>Sign in</button></>}
       </section>
     </div>}
   </div>;
