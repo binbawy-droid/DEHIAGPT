@@ -601,7 +601,7 @@ ipcMain.on("chat:send", async (event, payload = {}) => {
       if (!response.ok) throw new Error(providerConfig.name + " request failed: HTTP " + response.status + " " + await response.text());
       const routedVia = response.headers.get("x-routed-via");
       emit("chat:info", { routedVia: routedVia || providerConfig.name, model, providerId });
-      if (!response.body) throw new Error("FreeLLMAPI returned an empty response stream.");
+      if (!response.body) throw new Error("Provider returned an empty response stream.");
 
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
