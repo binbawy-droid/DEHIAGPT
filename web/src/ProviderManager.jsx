@@ -74,6 +74,7 @@ export default function ProviderManager({ onModelsChange }) {
       setApiKey("");
       setProviderName("");
       setShowNewKey(false);
+      if (result.provider?.id) setCurrentProviderId(result.provider.id);
       await refresh();
       if (result.provider?.id) await discover(result.provider.id);
       setStatus("Key saved in the encrypted vault. Model discovery completed or is ready below.");
@@ -83,7 +84,7 @@ export default function ProviderManager({ onModelsChange }) {
 
   async function addSelectedModels() {
     if (!discoveringId && !providers.length) return;
-    const providerKeyId = discoveringId || providers.find(p => p.id === currentProviderId)?.id;
+    const providerKeyId = currentProviderId;
     if (!providerKeyId) { setError("Select a provider before adding models."); return; }
     setBusy(true); setError(""); setStatus("");
     try {
