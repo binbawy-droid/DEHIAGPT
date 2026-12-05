@@ -214,7 +214,6 @@ Deno.serve(async (req: Request) => {
       if (!providers.length || providers[0].status !== "active") return json({ error: "Provider key unavailable" }, 400);
       const apiKey = await decryptSecret(providers[0].encrypted_secret);
       const baseUrl = String(providers[0].base_url ?? models[0].base_url ?? "").replace(/\/$/, "");
-      if (!/^https:\/\//i.test(baseUrl)) return json({ error: "Provider URL must use HTTPS" }, 400);
       const providerId = String(providers[0].provider_id ?? models[0].provider_id ?? "");
       if (providerId === "anthropic") {
         const converted = anthropicMessages(messages);
@@ -232,7 +231,7 @@ Deno.serve(async (req: Request) => {
         let payload: any = {};
         try { payload = JSON.parse(raw); } catch { /* preserve provider error status */ }
         if (!upstream.ok) {
-          return json({ error: payload?.error?.message || payload?.message || `Anthropic request failed (${upstream.status})` }, upstream.status);
+          return json({ error: `Anthropic request failed (${upstream.status}). Check the key and model access.` }, 502);
         }
         const content = Array.isArray(payload?.content) ? payload.content
           .filter((block: any) => block?.type === "text").map((block: any) => block.text).join("\n") : "";
@@ -251,7 +250,7 @@ Deno.serve(async (req: Request) => {
         let payload: any = {};
         try { payload = JSON.parse(raw); } catch { /* provider error response */ }
         if (!upstream.ok) {
-          return json({ error: payload?.message || payload?.error?.message || payload?.errors?.[0]?.message || `${providerId} request failed (${upstream.status})` }, upstream.status);
+          return json({ error: `${providerId} request failed (${upstream.status}). Check the key and model access.` }, 502);
         }
         if (providerId === "cohere") return json(normalizeCohereChat(payload, models[0].model_id));
         return new Response(raw, {
