@@ -10,6 +10,8 @@ on:
       - "preload.js"
       - "providers.js"
       - "package.json"
+      - "tests/**"
+      - "supabase/functions/dehiagpt-api/**"
   push:
     branches: [main]
     paths:
