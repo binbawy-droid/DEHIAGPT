@@ -265,7 +265,7 @@ Deno.serve(async (req: Request) => {
         body: JSON.stringify({ model: models[0].model_id, messages, stream: false }),
       });
       const payload = await upstream.text();
-      if (!upstream.ok) return json({ error: `${providerId} request failed (`${upstream.status}). Check the key and model access.` }, 502);
+      if (!upstream.ok) return json({ error: `${providerId} request failed (${upstream.status}). Check the key and model access.` }, 502);
       return new Response(payload, {
         status: upstream.status,
         headers: { ...cors, "Content-Type": upstream.headers.get("Content-Type") ?? "application/json" },
