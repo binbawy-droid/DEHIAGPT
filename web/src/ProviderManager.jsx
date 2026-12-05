@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "./lib/supabase.js";
-import { Plus, Trash2, ShieldCheck, RefreshCw, KeyRound, Download, Check, ChevronDown } from "lucide-react";
+import { Plus, Trash2, ShieldCheck, RefreshCw, KeyRound, Download, ChevronDown, Info } from "lucide-react";
+import { PROVIDER_CATALOG, PROVIDER_BY_ID } from "./providerCatalog.js";
 
 async function apiRequest(action, method = "GET", body, query = "") {
   const { data } = await supabase.auth.getSession();
@@ -30,8 +31,9 @@ export default function ProviderManager({ onModelsChange }) {
   const [models, setModels] = useState([]);
   const [showNewKey, setShowNewKey] = useState(false);
   const [providerName, setProviderName] = useState("");
-  const [providerId, setProviderId] = useState("openai-compatible");
-  const [baseUrl, setBaseUrl] = useState("https://api.openai.com/v1");
+  const [providerId, setProviderId] = useState("google");
+  const [baseUrl, setBaseUrl] = useState(PROVIDER_BY_ID.google.baseUrl);
+
   const [apiKey, setApiKey] = useState("");
   const [discovered, setDiscovered] = useState([]);
   const [selectedModels, setSelectedModels] = useState([]);
@@ -141,10 +143,14 @@ export default function ProviderManager({ onModelsChange }) {
       <form onSubmit={saveProvider} style={{display:"grid",gap:9,padding:"14px 0",borderTop:"1px solid var(--line)"}}>
         <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><strong style={{fontSize:12}}>Connect a provider</strong><button type="button" className="icon-btn" onClick={()=>setShowNewKey(false)}><ChevronDown size={16}/></button></div>
         <input style={field} value={providerName} onChange={e=>setProviderName(e.target.value)} placeholder="Provider name (e.g. OpenAI, OpenRouter)" required />
-        <select style={field} value={providerId} onChange={e=>{setProviderId(e.target.value); if(e.target.value==="openai-compatible")setBaseUrl("https://api.openai.com/v1"); if(e.target.value==="openrouter")setBaseUrl("https://openrouter.ai/api/v1"); if(e.target.value==="groq")setBaseUrl("https://api.groq.com/openai/v1"); if(e.target.value==="gemini")setBaseUrl("https://generativelanguage.googleapis.com/v1beta/openai");}}>
-          <option value="openai-compatible">OpenAI-compatible</option><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Google Gemini (OpenAI-compatible)</option><option value="custom">Custom OpenAI-compatible</option>
+        <select style={field} value={providerId} onChange={e=>{const selected=PROVIDER_BY_ID[e.target.value];setProviderId(e.target.value);setProviderName(selected?.name || "");setBaseUrl(selected?.baseUrl || "");}}>
+          {PROVIDER_CATALOG.map(provider=><option key={provider.id} value={provider.id}>{provider.name}{provider.mode==="adapter-required" ? " — native adapter pending" : ""}</option>)}
         </select>
         <input style={field} type="url" value={baseUrl} onChange={e=>setBaseUrl(e.target.value)} placeholder="HTTPS API base URL" required />
+        <div style={{display:"flex",gap:8,alignItems:"flex-start",fontSize:10,color:"var(--muted)",lineHeight:1.5}}>
+          <Info size={13} style={{flexShrink:0,marginTop:1}}/>
+          <span>{PROVIDER_BY_ID[providerId]?.note || "Use the provider's official HTTPS API base URL."} {PROVIDER_BY_ID[providerId]?.mode==="adapter-required" ? "This provider is listed for visibility, but its native adapter is not yet enabled; model discovery/chat will not work until that adapter is implemented." : "The current gateway only supports the OpenAI-compatible /models and /chat/completions protocol."}</span>
+        </div>
         <input style={field} type="password" autoComplete="new-password" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder="Paste provider API key" required />
         <button className="primary-wide" type="submit" disabled={busy || !apiKey.trim()} style={{marginTop:4}}><KeyRound size={14} style={{verticalAlign:"middle",marginRight:7}}/>{busy ? "Saving…" : "Save key & fetch models"}</button>
       </form>
