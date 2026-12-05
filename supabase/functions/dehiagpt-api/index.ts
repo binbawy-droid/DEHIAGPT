@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { getProviderDiscoveryConfig, normalizeProviderModels, getProviderChatConfig, normalizeCohereChat } from "./adapters.mjs";
-import { providerFetch, readJsonBody, validateChatMessages } from "./security.mjs";
+import { validateProviderUrl, providerFetch, readJsonBody, validateChatMessages } from "./security.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -122,9 +122,9 @@ Deno.serve(async (req: Request) => {
       const displayName = String(input.display_name ?? "").trim().slice(0, 100);
       const apiKey = String(input.api_key ?? "");
       const baseUrl = String(input.base_url ?? "").trim().replace(/\/$/, "");
-      if (!displayName || apiKey.length < 8 || !/^https:\/\//i.test(baseUrl)) {
-        return json({ error: "Provide a name, valid API key, and HTTPS API base URL." }, 400);
-      }
+      if (!displayName || apiKey.length < 8) return json({ error: "Provide a name and valid API key." }, 400);
+      try { validateProviderUrl(providerId, baseUrl); }
+      catch { return json({ error: "This provider endpoint is not in the approved provider host list." }, 400); }
       const ciphertext = await encryptSecret(apiKey);
       const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(apiKey))))
         .slice(0, 6).map((v) => v.toString(16).padStart(2, "0")).join("");
@@ -265,6 +265,7 @@ Deno.serve(async (req: Request) => {
         body: JSON.stringify({ model: models[0].model_id, messages, stream: false }),
       });
       const payload = await upstream.text();
+      if (!upstream.ok) return json({ error: `${providerId} request failed (`${upstream.status}). Check the key and model access.` }, 502);
       return new Response(payload, {
         status: upstream.status,
         headers: { ...cors, "Content-Type": upstream.headers.get("Content-Type") ?? "application/json" },
