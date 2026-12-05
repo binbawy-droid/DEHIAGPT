@@ -266,9 +266,14 @@ async function runPythonWithApproval(code) {
   const scriptPath = path.join(workDir, "analysis.py");
   await fs.writeFile(scriptPath, code, "utf8");
   const pythonExe = path.join(process.env.LOCALAPPDATA || path.join(require("os").homedir(), "AppData", "Local"), "Programs", "Python", "Python311", "python.exe");
-  const executable = fsSync.existsSync(pythonExe) ? pythonExe : "python";
+  let executable = fsSync.existsSync(pythonExe) ? pythonExe : "python";
+  let pythonArgs = [scriptPath];
+  if (!fsSync.existsSync(pythonExe)) {
+    const pythonOnPath = await runVersionCommand("python", ["--version"]);
+    if (!pythonOnPath && await runVersionCommand("py", ["-3", "--version"])) { executable = "py"; pythonArgs = ["-3", scriptPath]; }
+  }
   return new Promise(resolve => {
-    const child = spawn(executable, [scriptPath], { cwd: workDir, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(executable, pythonArgs, { cwd: workDir, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "", stderr = "", settled = false, outputBytes = 0;
     const finish = result => { if (settled) return; settled = true; clearTimeout(timer); resolve(result); };
     const collect = (target, chunk) => {
