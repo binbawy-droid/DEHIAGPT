@@ -54,10 +54,10 @@ export default function ProviderManager({ onModelsChange }) {
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
 
-  const availableProviders = useMemo(() => PROVIDER_CATALOG.filter(provider =>
+  const availableProviders = useMemo(() => PROVIDER_CATALOG.filter(provider => provider.mode !== "keyless" && (
     provider.name.toLowerCase().includes(providerFilter.toLowerCase()) ||
     provider.id.toLowerCase().includes(providerFilter.toLowerCase())
-  ), [providerFilter]);
+  )), [providerFilter]);
 
   async function refresh() {
     setBusy(true);
