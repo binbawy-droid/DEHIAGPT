@@ -112,7 +112,7 @@ Deno.serve(async (req: Request) => {
     const schemaHeaders = { "Accept-Profile": "dehiagpt", "Content-Profile": "dehiagpt" };
 
     if (req.method === "GET" && action === "providers") {
-      const rows = await db(`provider_keys?user_id=eq.${user.id}&select=id,provider_id,display_name,base_url,status,created_at,updated_at&order=created_at.desc`, "GET", undefined, schemaHeaders);
+      const rows = await db(`provider_keys?user_id=eq.${user.id}&select=id,provider_id,display_name,base_url,status,key_fingerprint,created_at,updated_at&order=created_at.desc`, "GET", undefined, schemaHeaders);
       return json({ providers: rows });
     }
 
@@ -137,6 +137,52 @@ Deno.serve(async (req: Request) => {
         id: rows[0].id, provider_id: rows[0].provider_id, display_name: rows[0].display_name,
         base_url: rows[0].base_url, key_fingerprint: rows[0].key_fingerprint, status: rows[0].status,
       } : null }, 201);
+    }
+
+    if (req.method === "PATCH" && action === "providers") {
+      const id = url.searchParams.get("id");
+      if (!id) return json({ error: "Provider id required" }, 400);
+      const input = await readJsonBody(req);
+      const existing = await db(
+        `provider_keys?id=eq.${encodeURIComponent(id)}&user_id=eq.${user.id}&select=id,provider_id,base_url`,
+        "GET", undefined, schemaHeaders,
+      );
+      if (!existing.length) return json({ error: "Provider key not found" }, 404);
+      const patch: Record<string, unknown> = {};
+      if (input.display_name !== undefined) {
+        const displayName = String(input.display_name).trim().replace(/[\\r\\n\\t\\u0000-\\u001f\\u007f]+/g, " ").slice(0, 100);
+        if (!displayName) return json({ error: "Provider name is required." }, 400);
+        patch.display_name = displayName;
+      }
+      if (input.base_url !== undefined) {
+        const baseUrl = String(input.base_url).trim().replace(/\\/$/, "");
+        try { validateProviderUrl(String(existing[0].provider_id), baseUrl); }
+        catch { return json({ error: "This provider endpoint is not in the approved provider host list." }, 400); }
+        patch.base_url = baseUrl;
+      }
+      if (input.api_key !== undefined && String(input.api_key).length > 0) {
+        const apiKey = String(input.api_key).trim();
+        if (apiKey.length < 8 || apiKey.length > 8192) return json({ error: "API key length is invalid." }, 400);
+        patch.encrypted_secret = await encryptSecret(apiKey);
+        patch.encryption_version = 1;
+        patch.key_fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(apiKey))))
+          .slice(0, 6).map((v) => v.toString(16).padStart(2, "0")).join("");
+      }
+      if (input.status !== undefined) {
+        if (!["active", "disabled"].includes(String(input.status))) return json({ error: "Invalid provider status." }, 400);
+        patch.status = String(input.status);
+      }
+      if (!Object.keys(patch).length) return json({ error: "No provider changes supplied." }, 400);
+      const rows = await db(
+        `provider_keys?id=eq.${encodeURIComponent(id)}&user_id=eq.${user.id}`,
+        "PATCH", patch, schemaHeaders,
+      );
+      const saved = rows[0];
+      return json({ provider: saved ? {
+        id: saved.id, provider_id: saved.provider_id, display_name: saved.display_name,
+        base_url: saved.base_url, key_fingerprint: saved.key_fingerprint, status: saved.status,
+        updated_at: saved.updated_at,
+      } : null });
     }
 
     if (req.method === "DELETE" && action === "providers") {
