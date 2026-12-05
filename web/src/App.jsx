@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "./lib/supabase.js";
 import AuthModal from "./AuthModal.jsx";
 import ProviderManager from "./ProviderManager.jsx";
+import UserSettings from "./UserSettings.jsx";
 import {
   Activity, ArrowDown, ArrowUp, Atom, AudioLines, Check, ChevronDown, ChevronLeft,
   CircleHelp, Code2, Command, FileText, Globe2, Menu, MessageSquarePlus, MoreHorizontal,
@@ -28,6 +29,7 @@ export default function App() {
   const [chatBusy, setChatBusy] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsTab, setSettingsTab] = useState("models");
   const [notice, setNotice] = useState("Web workspace preview · Connect the hosted account service to enable chat");
   const [mobileMenu, setMobileMenu] = useState(false);
   const [session, setSession] = useState(null);
@@ -39,6 +41,17 @@ export default function App() {
     const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
     return () => authListener.subscription.unsubscribe();
   }, []);
+
+  useEffect(() => {
+    const meta = session?.user?.user_metadata || {};
+    if (meta.theme) setDark(meta.theme === "dark");
+    if (meta.default_model_id) setActiveModelId(meta.default_model_id);
+  }, [session?.user?.id]);
+
+  useEffect(() => {
+    const selected = models.find(model => model.id === activeModelId);
+    if (selected) setActiveModel(selected.display_name);
+  }, [models, activeModelId]);
 
   useEffect(() => {
     const handler = event => { event.preventDefault(); setInstallPrompt(event); };
@@ -175,9 +188,15 @@ export default function App() {
 
     {showSettings && <div className="modal-backdrop" onMouseDown={e => {if(e.target===e.currentTarget)setShowSettings(false);}}>
       <section className="settings-modal" style={{maxHeight:"88vh",overflowY:"auto"}}>
-        <div className="modal-head"><div><div className="eyebrow">WORKSPACE SETTINGS</div><h2>Providers & models</h2></div><button className="icon-btn" onClick={() => setShowSettings(false)}><X size={19}/></button></div>
-        <p className="modal-intro">Connect your own provider API keys. Keys are encrypted by the hosted service and are not stored in browser storage. Add model IDs manually; each model appears in the chat selector.</p>
-        {session ? <ProviderManager onModelsChange={setModels}/> : <><p className="modal-intro">Sign in to manage your encrypted provider vault.</p><button className="primary-wide" onClick={()=>{setShowSettings(false);setShowAuth(true);}}>Sign in</button></>}
+        <div className="modal-head"><div><div className="eyebrow">WORKSPACE SETTINGS</div><h2>Settings</h2></div><button className="icon-btn" onClick={() => setShowSettings(false)}><X size={19}/></button></div>
+        <div style={{display:"flex",gap:6,borderBottom:"1px solid var(--line)",padding:"14px 0 10px",marginBottom:12}}>
+          <button className={settingsTab==="models"?"menu-add":"icon-btn"} style={settingsTab==="models"?{flex:1}: {flex:1,fontSize:11}} onClick={()=>setSettingsTab("models")}>Models & keys</button>
+          <button className={settingsTab==="general"?"menu-add":"icon-btn"} style={settingsTab==="general"?{flex:1}:{flex:1,fontSize:11}} onClick={()=>setSettingsTab("general")}>Personalisation</button>
+        </div>
+        {!session ? <><p className="modal-intro">Sign in to manage your account and encrypted provider vault.</p><button className="primary-wide" onClick={()=>{setShowSettings(false);setShowAuth(true);}}>Sign in</button></> :
+          settingsTab==="models" ? <ProviderManager onModelsChange={setModels}/> :
+          <UserSettings session={session} models={models} dark={dark} onThemeChange={setDark} onModelChange={id=>{setActiveModelId(id);const found=models.find(m=>m.id===id);setActiveModel(found?.display_name || "Choose model");}} />
+        }
       </section>
     </div>}
   </div>;
