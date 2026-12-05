@@ -4,6 +4,7 @@ import { validateProviderUrl, validateChatMessages, readJsonBody } from "../supa
 
 test("accepts the registered HTTPS provider host", () => {
   assert.equal(validateProviderUrl("openai", "https://api.openai.com/v1").hostname, "api.openai.com");
+  assert.equal(validateProviderUrl("cloudflare", "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/ai/models/search?per_page=100", true).search, "?per_page=100");
 });
 
 test("rejects custom, private, credentialed and non-HTTPS targets", () => {
