@@ -160,7 +160,9 @@ Deno.serve(async (req: Request) => {
       if (!baseUrl.toLowerCase().startsWith("https://")) return json({ error: "Provider URL must use HTTPS" }, 400);
       const apiKey = await decryptSecret(providers[0].encrypted_secret);
       const providerId = String(providers[0].provider_id ?? "");
-      const discovery = getProviderDiscoveryConfig(providerId, baseUrl, apiKey);
+      let discovery;
+      try { discovery = getProviderDiscoveryConfig(providerId, baseUrl, apiKey); }
+      catch (error) { return json({ error: error instanceof Error ? error.message : "Invalid provider configuration" }, 400); }
       const upstream = await fetch(discovery.url, {
         method: "GET",
         headers: discovery.headers,
@@ -231,7 +233,9 @@ Deno.serve(async (req: Request) => {
         return json({ choices: [{ message: { role: "assistant", content } }], provider: "anthropic", model: payload?.model ?? models[0].model_id });
       }
       if (providerId === "cohere" || providerId === "cloudflare") {
-        const request = getProviderChatConfig(providerId, baseUrl, apiKey, models[0].model_id, messages);
+        let request;
+        try { request = getProviderChatConfig(providerId, baseUrl, apiKey, models[0].model_id, messages); }
+        catch (error) { return json({ error: error instanceof Error ? error.message : "Invalid provider configuration" }, 400); }
         const upstream = await fetch(request.url, {
           method: "POST",
           headers: request.headers,
