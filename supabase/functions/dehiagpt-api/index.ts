@@ -1,5 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { getProviderDiscoveryConfig, normalizeProviderModels, getProviderChatConfig, normalizeCohereChat } from "./adapters.mjs";
+import { providerFetch, readJsonBody, validateChatMessages } from "./security.mjs";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -116,7 +117,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (req.method === "POST" && action === "providers") {
-      const input = await req.json();
+      const input = await readJsonBody(req);
       const providerId = String(input.provider_id ?? "openai-compatible").slice(0, 80);
       const displayName = String(input.display_name ?? "").trim().slice(0, 100);
       const apiKey = String(input.api_key ?? "");
@@ -163,7 +164,7 @@ Deno.serve(async (req: Request) => {
       let discovery;
       try { discovery = getProviderDiscoveryConfig(providerId, baseUrl, apiKey); }
       catch (error) { return json({ error: error instanceof Error ? error.message : "Invalid provider configuration" }, 400); }
-      const upstream = await fetch(discovery.url, {
+      const upstream = await providerFetch(providerId, discovery.url, {
         method: "GET",
         headers: discovery.headers,
       });
@@ -183,7 +184,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (req.method === "POST" && action === "models") {
-      const input = await req.json();
+      const input = await readJsonBody(req);
       const providerKeyId = String(input.provider_key_id ?? "");
       const linked = await db(`provider_keys?id=eq.${encodeURIComponent(providerKeyId)}&user_id=eq.${user.id}&select=id,provider_id,base_url`, "GET", undefined, schemaHeaders);
       if (!linked.length) return json({ error: "Provider not found" }, 404);
@@ -198,9 +199,14 @@ Deno.serve(async (req: Request) => {
     }
 
     if (req.method === "POST" && action === "chat") {
-      const input = await req.json();
+      const input = await readJsonBody(req);
       const modelId = String(input.model_id ?? "");
-      const messages = Array.isArray(input.messages) ? input.messages.slice(-40) : [];
+      let messages;
+      try { messages = validateChatMessages(input.messages); }
+      catch (error) {
+        const code = error instanceof Error ? error.message : "";
+        return json({ error: code === "REQUEST_TOO_LARGE" ? "Chat request is too large." : "Messages must contain 1–40 valid text messages." }, code === "REQUEST_TOO_LARGE" ? 413 : 400);
+      }
       if (!modelId || !messages.length) return json({ error: "Model and messages are required" }, 400);
       const models = await db(`models?id=eq.${encodeURIComponent(modelId)}&user_id=eq.${user.id}&select=id,model_id,base_url,provider_key_id,provider_id`, "GET", undefined, schemaHeaders);
       if (!models.length || !models[0].provider_key_id) return json({ error: "Model not found" }, 404);
@@ -212,7 +218,7 @@ Deno.serve(async (req: Request) => {
       const providerId = String(providers[0].provider_id ?? models[0].provider_id ?? "");
       if (providerId === "anthropic") {
         const converted = anthropicMessages(messages);
-        const upstream = await fetch(`${baseUrl}/messages`, {
+        const upstream = await providerFetch(providerId, `${baseUrl}/messages`, {
           method: "POST",
           headers: providerHeaders(providerId, apiKey),
           body: JSON.stringify({
@@ -236,7 +242,7 @@ Deno.serve(async (req: Request) => {
         let request;
         try { request = getProviderChatConfig(providerId, baseUrl, apiKey, models[0].model_id, messages); }
         catch (error) { return json({ error: error instanceof Error ? error.message : "Invalid provider configuration" }, 400); }
-        const upstream = await fetch(request.url, {
+        const upstream = await providerFetch(providerId, request.url, {
           method: "POST",
           headers: request.headers,
           body: JSON.stringify(request.body),
@@ -253,7 +259,7 @@ Deno.serve(async (req: Request) => {
           headers: { ...cors, "Content-Type": upstream.headers.get("Content-Type") ?? "application/json" },
         });
       }
-      const upstream = await fetch(`${baseUrl}/chat/completions`, {
+      const upstream = await providerFetch(providerId, `${baseUrl}/chat/completions`, {
         method: "POST",
         headers: providerHeaders(providerId, apiKey),
         body: JSON.stringify({ model: models[0].model_id, messages, stream: false }),
@@ -270,6 +276,8 @@ Deno.serve(async (req: Request) => {
     const message = error instanceof Error ? error.message : "Internal error";
     if (message === "VAULT_NOT_CONFIGURED") return json({ error: "Vault encryption is not configured. Provider keys are not accepted yet." }, 503);
     if (message.includes("VAULT_KEY_MUST_BE_32_BYTES")) return json({ error: "Vault encryption configuration is invalid." }, 503);
+    if (message === "REQUEST_TOO_LARGE") return json({ error: "Request body is too large." }, 413);
+    if (message === "INVALID_JSON") return json({ error: "Request body must be valid JSON." }, 400);
     console.error("dehiagpt-api", message);
     return json({ error: "Request could not be completed" }, 500);
   }
