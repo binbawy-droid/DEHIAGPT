@@ -172,7 +172,7 @@ Deno.serve(async (req: Request) => {
       let payload: any = {};
       try { payload = JSON.parse(raw); } catch { payload = {}; }
       if (!upstream.ok) {
-        return json({ error: payload?.error?.message || payload?.message || `Provider model discovery failed (${upstream.status})` }, upstream.status);
+        return json({ error: `Provider model discovery failed (${upstream.status}). Check the key and provider settings.` }, 502);
       }
       const discovered = normalizeProviderModels(providerId, payload);
       return json({ models: discovered, count: discovered.length });
