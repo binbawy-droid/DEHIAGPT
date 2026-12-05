@@ -1,0 +1,186 @@
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+  "Content-Type": "application/json",
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: cors });
+
+function bytesFromSecret(raw: string): Uint8Array {
+  const value = raw.trim();
+  if (/^[0-9a-fA-F]{64}$/.test(value)) {
+    return new Uint8Array(value.match(/.{2}/g)!.map((x) => parseInt(x, 16)));
+  }
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const decoded = atob(normalized);
+  return Uint8Array.from(decoded, (c) => c.charCodeAt(0));
+}
+
+async function vaultKey(): Promise<CryptoKey> {
+  const raw = Deno.env.get("DEHIAGPT_VAULT_MASTER_KEY");
+  if (!raw) throw new Error("VAULT_NOT_CONFIGURED");
+  const bytes = bytesFromSecret(raw);
+  if (bytes.length !== 32) throw new Error("VAULT_KEY_MUST_BE_32_BYTES");
+  return await crypto.subtle.importKey("raw", bytes, "AES-GCM", false, ["encrypt", "decrypt"]);
+}
+
+const enc = new TextEncoder();
+const dec = new TextDecoder();
+
+async function encryptSecret(value: string): Promise<string> {
+  const key = await vaultKey();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, enc.encode(value));
+  const b64 = (v: Uint8Array) => btoa(String.fromCharCode(...v));
+  return `v1.${b64(iv)}.${b64(new Uint8Array(encrypted))}`;
+}
+
+async function decryptSecret(value: string): Promise<string> {
+  const parts = value.split(".");
+  if (parts.length !== 3 || parts[0] !== "v1") throw new Error("UNSUPPORTED_CIPHERTEXT_VERSION");
+  const from64 = (v: string) => Uint8Array.from(atob(v), (c) => c.charCodeAt(0));
+  const clear = await crypto.subtle.decrypt(
+    { name: "AES-GCM", iv: from64(parts[1]) },
+    await vaultKey(),
+    from64(parts[2]),
+  );
+  return dec.decode(clear);
+}
+
+function env(name: string): string {
+  const value = Deno.env.get(name);
+  if (!value) throw new Error(`MISSING_${name}`);
+  return value;
+}
+
+async function db(path: string, method = "GET", body?: unknown, extra: Record<string,string> = {}) {
+  const base = env("SUPABASE_URL");
+  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const response = await fetch(`${base}/rest/v1/${path}`, {
+    method,
+    headers: {
+      apikey: key,
+      Authorization: `Bearer ${key}`,
+      "Content-Type": "application/json",
+      Prefer: "return=representation",
+      ...extra,
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await response.text();
+  if (!response.ok) throw new Error(`DATABASE_${response.status}: ${text.slice(0, 400)}`);
+  return text ? JSON.parse(text) : [];
+}
+
+async function getUser(req: Request) {
+  const authorization = req.headers.get("Authorization") ?? "";
+  if (!authorization.startsWith("Bearer ")) return null;
+  const response = await fetch(`${env("SUPABASE_URL")}/auth/v1/user`, {
+    headers: { apikey: env("SUPABASE_ANON_KEY"), Authorization: authorization },
+  });
+  if (!response.ok) return null;
+  const user = await response.json();
+  return user?.id ? user : null;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  try {
+    const user = await getUser(req);
+    if (!user) return json({ error: "Authentication required" }, 401);
+    const url = new URL(req.url);
+    const action = url.searchParams.get("action") ?? "";
+    const schemaHeaders = { "Accept-Profile": "dehiagpt", "Content-Profile": "dehiagpt" };
+
+    if (req.method === "GET" && action === "providers") {
+      const rows = await db(`provider_keys?user_id=eq.${user.id}&select=id,provider_id,display_name,base_url,status,created_at,updated_at&order=created_at.desc`, "GET", undefined, schemaHeaders);
+      return json({ providers: rows });
+    }
+
+    if (req.method === "POST" && action === "providers") {
+      const input = await req.json();
+      const providerId = String(input.provider_id ?? "openai-compatible").slice(0, 80);
+      const displayName = String(input.display_name ?? "").trim().slice(0, 100);
+      const apiKey = String(input.api_key ?? "");
+      const baseUrl = String(input.base_url ?? "").trim().replace(/\/$/, "");
+      if (!displayName || apiKey.length < 8 || !/^https:\/\//i.test(baseUrl)) {
+        return json({ error: "Provide a name, valid API key, and HTTPS API base URL." }, 400);
+      }
+      const ciphertext = await encryptSecret(apiKey);
+      const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", enc.encode(apiKey))))
+        .slice(0, 6).map((v) => v.toString(16).padStart(2, "0")).join("");
+      const rows = await db("provider_keys", "POST", [{
+        user_id: user.id, provider_id: providerId, display_name: displayName,
+        base_url: baseUrl, encrypted_secret: ciphertext, encryption_version: 1,
+        key_fingerprint: fingerprint, status: "active",
+      }], schemaHeaders);
+      return json({ provider: rows[0] ? {
+        id: rows[0].id, provider_id: rows[0].provider_id, display_name: rows[0].display_name,
+        base_url: rows[0].base_url, key_fingerprint: rows[0].key_fingerprint, status: rows[0].status,
+      } : null }, 201);
+    }
+
+    if (req.method === "DELETE" && action === "providers") {
+      const id = url.searchParams.get("id");
+      if (!id) return json({ error: "Provider id required" }, 400);
+      await db(`provider_keys?id=eq.${encodeURIComponent(id)}&user_id=eq.${user.id}`, "DELETE", undefined, schemaHeaders);
+      return json({ deleted: true });
+    }
+
+    if (req.method === "GET" && action === "models") {
+      const rows = await db(`models?user_id=eq.${user.id}&select=id,provider_key_id,provider_id,model_id,display_name,base_url,capabilities,is_favorite,created_at&order=created_at.desc`, "GET", undefined, schemaHeaders);
+      return json({ models: rows });
+    }
+
+    if (req.method === "POST" && action === "models") {
+      const input = await req.json();
+      const providerKeyId = String(input.provider_key_id ?? "");
+      const linked = await db(`provider_keys?id=eq.${encodeURIComponent(providerKeyId)}&user_id=eq.${user.id}&select=id,provider_id,base_url`, "GET", undefined, schemaHeaders);
+      if (!linked.length) return json({ error: "Provider not found" }, 404);
+      const modelId = String(input.model_id ?? "").trim().slice(0, 160);
+      const displayName = String(input.display_name ?? modelId).trim().slice(0, 160);
+      if (!modelId) return json({ error: "Model ID required" }, 400);
+      const rows = await db("models", "POST", [{
+        user_id: user.id, provider_key_id: linked[0].id, provider_id: linked[0].provider_id,
+        model_id: modelId, display_name: displayName, base_url: linked[0].base_url,
+      }], schemaHeaders);
+      return json({ model: rows[0] }, 201);
+    }
+
+    if (req.method === "POST" && action === "chat") {
+      const input = await req.json();
+      const modelId = String(input.model_id ?? "");
+      const messages = Array.isArray(input.messages) ? input.messages.slice(-40) : [];
+      if (!modelId || !messages.length) return json({ error: "Model and messages are required" }, 400);
+      const models = await db(`models?id=eq.${encodeURIComponent(modelId)}&user_id=eq.${user.id}&select=id,model_id,base_url,provider_key_id`, "GET", undefined, schemaHeaders);
+      if (!models.length || !models[0].provider_key_id) return json({ error: "Model not found" }, 404);
+      const providers = await db(`provider_keys?id=eq.${encodeURIComponent(models[0].provider_key_id)}&user_id=eq.${user.id}&select=encrypted_secret,base_url,status`, "GET", undefined, schemaHeaders);
+      if (!providers.length || providers[0].status !== "active") return json({ error: "Provider key unavailable" }, 400);
+      const apiKey = await decryptSecret(providers[0].encrypted_secret);
+      const baseUrl = String(providers[0].base_url ?? models[0].base_url ?? "").replace(/\/$/, "");
+      if (!/^https:\/\//i.test(baseUrl)) return json({ error: "Provider URL must use HTTPS" }, 400);
+      const upstream = await fetch(`${baseUrl}/chat/completions`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ model: models[0].model_id, messages, stream: false }),
+      });
+      const payload = await upstream.text();
+      return new Response(payload, {
+        status: upstream.status,
+        headers: { ...cors, "Content-Type": upstream.headers.get("Content-Type") ?? "application/json" },
+      });
+    }
+
+    return json({ error: "Unknown action" }, 404);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Internal error";
+    if (message === "VAULT_NOT_CONFIGURED") return json({ error: "Vault encryption is not configured. Provider keys are not accepted yet." }, 503);
+    if (message.includes("VAULT_KEY_MUST_BE_32_BYTES")) return json({ error: "Vault encryption configuration is invalid." }, 503);
+    console.error("dehiagpt-api", message);
+    return json({ error: "Request could not be completed" }, 500);
+  }
+});
