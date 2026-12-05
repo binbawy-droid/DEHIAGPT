@@ -149,7 +149,7 @@ export default function ProviderManager({ onModelsChange }) {
         <input style={field} type="url" value={baseUrl} onChange={e=>setBaseUrl(e.target.value)} placeholder="HTTPS API base URL" required />
         <div style={{display:"flex",gap:8,alignItems:"flex-start",fontSize:10,color:"var(--muted)",lineHeight:1.5}}>
           <Info size={13} style={{flexShrink:0,marginTop:1}}/>
-          <span>{PROVIDER_BY_ID[providerId]?.note || "Use the provider's official HTTPS API base URL."} {PROVIDER_BY_ID[providerId]?.mode==="adapter-required" ? "This provider is listed for visibility, but its native adapter is not yet enabled; model discovery/chat will not work until that adapter is implemented." : "The current gateway only supports the OpenAI-compatible /models and /chat/completions protocol."}</span>
+          <span>{PROVIDER_BY_ID[providerId]?.note || "Use the provider's official HTTPS API base URL."} {PROVIDER_BY_ID[providerId]?.mode==="adapter-required" ? "This provider is listed for visibility, but its adapter is not yet enabled; model discovery/chat will not work yet." : PROVIDER_BY_ID[providerId]?.mode==="native" ? "DEHIAGPT uses this provider’s native API protocol through the encrypted hosted gateway." : "The hosted gateway uses the OpenAI-compatible /models and /chat/completions protocol."}</span>
         </div>
         <input style={field} type="password" autoComplete="new-password" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder="Paste provider API key" required />
         <button className="primary-wide" type="submit" disabled={busy || !apiKey.trim()} style={{marginTop:4}}><KeyRound size={14} style={{verticalAlign:"middle",marginRight:7}}/>{busy ? "Saving…" : "Save key & fetch models"}</button>
