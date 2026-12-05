@@ -214,7 +214,8 @@ async function detectLocalEnvironment() {
 }
 ipcMain.handle("environment:detect", () => detectLocalEnvironment());
 ipcMain.handle("app:status", () => ({
-  apiUrl: PROVIDERS.google.baseUrl,\n  defaultProvider: "google",
+  apiUrl: PROVIDERS.google.baseUrl,
+  defaultProvider: "google",
   keyConfigured: Boolean(Object.keys(providerKeys).some(id => id !== "meshy")),
   projectsRoot: PROJECTS_ROOT
 }));
