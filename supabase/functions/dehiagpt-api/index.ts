@@ -150,12 +150,12 @@ Deno.serve(async (req: Request) => {
       if (!existing.length) return json({ error: "Provider key not found" }, 404);
       const patch: Record<string, unknown> = {};
       if (input.display_name !== undefined) {
-        const displayName = String(input.display_name).trim().replace(/[\\r\\n\\t\\u0000-\\u001f\\u007f]+/g, " ").slice(0, 100);
+        const displayName = String(input.display_name).trim().replace(/[\r\n\t\u0000-\u001f\u007f]+/g, " ").slice(0, 100);
         if (!displayName) return json({ error: "Provider name is required." }, 400);
         patch.display_name = displayName;
       }
       if (input.base_url !== undefined) {
-        const baseUrl = String(input.base_url).trim().replace(/\\/$/, "");
+        const baseUrl = String(input.base_url).trim().replace(/\/$/, "");
         try { validateProviderUrl(String(existing[0].provider_id), baseUrl); }
         catch { return json({ error: "This provider endpoint is not in the approved provider host list." }, 400); }
         patch.base_url = baseUrl;
