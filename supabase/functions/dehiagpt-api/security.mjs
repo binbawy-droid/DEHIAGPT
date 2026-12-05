@@ -17,19 +17,19 @@ const PROVIDER_HOSTS = Object.freeze({
   siliconflow: ["api.siliconflow.com"],
 });
 
-export function validateProviderUrl(providerId, rawUrl) {
+export function validateProviderUrl(providerId, rawUrl, allowQuery = false) {
   let url;
   try { url = new URL(String(rawUrl)); } catch { throw new Error("INVALID_PROVIDER_URL"); }
   const allowedHosts = PROVIDER_HOSTS[providerId];
   if (!allowedHosts || url.protocol !== "https:" || !allowedHosts.includes(url.hostname.toLowerCase())
-      || (url.port && url.port !== "443") || url.username || url.password || url.search || url.hash) {
+      || (url.port && url.port !== "443") || url.username || url.password || (!allowQuery && url.search) || url.hash) {
     throw new Error("PROVIDER_HOST_NOT_ALLOWED");
   }
   return url;
 }
 
 export async function providerFetch(providerId, target, init = {}) {
-  const url = validateProviderUrl(providerId, target);
+  const url = validateProviderUrl(providerId, target, true);
   return await fetch(url, {
     ...init,
     redirect: "error",
