@@ -1,13 +1,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "./lib/supabase.js";
 import { Plus, Trash2, ShieldCheck, RefreshCw, KeyRound, Download, ChevronDown, Info, ExternalLink, Pencil, Power, CheckCircle2, AlertCircle } from "lucide-react";
-import { PROVIDER_CATALOG, PROVIDER_BY_ID } from "./providerCatalog.js";
+import { PROVIDER_CATALOG, PROVIDER_BY_ID, GATEWAY_ENABLED_PROVIDER_IDS } from "./providerCatalog.js";
 
-const GATEWAY_ENABLED = new Set([
-  "openai", "anthropic", "google", "groq", "cerebras", "mistral", "openrouter",
-  "github-models", "cloudflare", "cohere", "zai", "nvidia", "huggingface",
-  "ollama-cloud", "llm7", "siliconflow"
-]);
+const GATEWAY_ENABLED = new Set(GATEWAY_ENABLED_PROVIDER_IDS);
 
 async function apiRequest(action, method = "GET", body, query = "") {
   const { data } = await supabase.auth.getSession();
