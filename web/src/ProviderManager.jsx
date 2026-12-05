@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { supabase } from "./lib/supabase.js";
-import { Plus, Trash2, ShieldCheck, RefreshCw, KeyRound, Download, ChevronDown, Info, ExternalLink, Pencil, Power, Search, CheckCircle2, AlertCircle } from "lucide-react";
+import { Plus, Trash2, ShieldCheck, RefreshCw, KeyRound, Download, ChevronDown, Info, ExternalLink, Pencil, Power, CheckCircle2, AlertCircle } from "lucide-react";
 import { PROVIDER_CATALOG, PROVIDER_BY_ID } from "./providerCatalog.js";
 
 const GATEWAY_ENABLED = new Set([
@@ -97,7 +97,6 @@ export default function ProviderManager({ onModelsChange }) {
     setError("");
     setStatus("");
     setDiscovered([]);
-    const selected = PROVIDER_BY_ID[providerId];
     if (!GATEWAY_ENABLED.has(providerId)) {
       setError("This provider is listed for reference, but its DEHIAGPT gateway adapter is not enabled yet.");
       setBusy(false);
