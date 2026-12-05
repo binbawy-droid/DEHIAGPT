@@ -13,7 +13,6 @@ const PROVIDERS = {
   ] },
   openrouter: { name: "OpenRouter", baseUrl: "https://openrouter.ai/api/v1", keyPrefix: "sk-or-", compatible: true, models: [
     { id: "openrouter/auto", name: "OpenRouter Auto" }, { id: "anthropic/claude-3.5-sonnet", name: "Claude 3.5 via OpenRouter" }
-  ] },
-  freellmapi: { name: "FreeLLMAPI Router", baseUrl: "http://127.0.0.1:31415/v1", keyPrefix: "", compatible: true, models: [] }
+  ] }
 };
 module.exports = { PROVIDERS };
