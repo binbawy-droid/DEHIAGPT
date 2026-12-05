@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "./lib/supabase.js";
-import { Plus, Trash2, ShieldCheck, RefreshCw } from "lucide-react";
+import { Plus, Trash2, ShieldCheck, RefreshCw, KeyRound, Download, Check, ChevronDown } from "lucide-react";
 
-async function apiRequest(action, method, body, query = "") {
+async function apiRequest(action, method = "GET", body, query = "") {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) throw new Error("Sign in again to manage your model providers.");
+  if (!token) throw new Error("Your session expired. Sign in again.");
   const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/dehiagpt-api?action=${action}${query}`, {
     method,
     headers: {
@@ -21,76 +21,110 @@ async function apiRequest(action, method, body, query = "") {
 }
 
 const field = {
-  width: "100%", height: 39, padding: "0 11px", border: "1px solid var(--line)",
+  width: "100%", height: 40, padding: "0 11px", border: "1px solid var(--line)",
   borderRadius: 8, background: "var(--bg)", color: "var(--text)", fontSize: 12
 };
 
 export default function ProviderManager({ onModelsChange }) {
   const [providers, setProviders] = useState([]);
   const [models, setModels] = useState([]);
+  const [showNewKey, setShowNewKey] = useState(false);
   const [providerName, setProviderName] = useState("");
   const [providerId, setProviderId] = useState("openai-compatible");
   const [baseUrl, setBaseUrl] = useState("https://api.openai.com/v1");
   const [apiKey, setApiKey] = useState("");
-  const [selectedProvider, setSelectedProvider] = useState("");
-  const [modelId, setModelId] = useState("");
-  const [modelName, setModelName] = useState("");
+  const [discovered, setDiscovered] = useState([]);
+  const [selectedModels, setSelectedModels] = useState([]);
+  const [manualModel, setManualModel] = useState("");
   const [busy, setBusy] = useState(false);
+  const [discoveringId, setDiscoveringId] = useState("");
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
 
   async function refresh() {
     setBusy(true); setError("");
     try {
-      const [p, m] = await Promise.all([
-        apiRequest("providers", "GET"),
-        apiRequest("models", "GET")
-      ]);
+      const [p, m] = await Promise.all([apiRequest("providers"), apiRequest("models")]);
       setProviders(p.providers || []);
       setModels(m.models || []);
       onModelsChange?.(m.models || []);
-      if (!selectedProvider && p.providers?.length) setSelectedProvider(p.providers[0].id);
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
 
   useEffect(() => { refresh(); }, []);
 
+  async function discover(providerKeyId) {
+    setDiscoveringId(providerKeyId); setError(""); setStatus("");
+    try {
+      const result = await apiRequest("discover_models", "GET", undefined, `&provider_key_id=${encodeURIComponent(providerKeyId)}`);
+      setDiscovered(result.models || []);
+      setSelectedModels((result.models || []).map(m => m.model_id));
+      setStatus(result.count ? `Found ${result.count} models. Select the ones to add to your library.` : "The provider did not return any models. You can add a model ID manually.");
+    } catch (e) { setError(e.message); setDiscovered([]); }
+    finally { setDiscoveringId(""); }
+  }
+
   async function saveProvider(event) {
-    event.preventDefault(); setBusy(true); setError(""); setStatus("");
+    event.preventDefault(); setBusy(true); setError(""); setStatus(""); setDiscovered([]);
     try {
       const result = await apiRequest("providers", "POST", {
         provider_id: providerId, display_name: providerName, base_url: baseUrl, api_key: apiKey
       });
       setApiKey("");
       setProviderName("");
-      setSelectedProvider(result.provider?.id || "");
-      setStatus("Provider key encrypted and saved. The secret is not returned to this browser.");
+      setShowNewKey(false);
+      await refresh();
+      if (result.provider?.id) await discover(result.provider.id);
+      setStatus("Key saved in the encrypted vault. Model discovery completed or is ready below.");
+    } catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  }
+
+  async function addSelectedModels() {
+    if (!discoveringId && !providers.length) return;
+    const providerKeyId = discoveringId || providers.find(p => p.id === currentProviderId)?.id;
+    if (!providerKeyId) { setError("Select a provider before adding models."); return; }
+    setBusy(true); setError(""); setStatus("");
+    try {
+      for (const model of discovered.filter(m => selectedModels.includes(m.model_id))) {
+        await apiRequest("models", "POST", {
+          provider_key_id: providerKeyId, model_id: model.model_id, display_name: model.display_name
+        });
+      }
+      setStatus(`Added ${selectedModels.length} model(s) to your library.`);
+      setDiscovered([]);
       await refresh();
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
 
-  async function saveModel(event) {
-    event.preventDefault(); setBusy(true); setError(""); setStatus("");
+  const [currentProviderId, setCurrentProviderId] = useState("");
+  async function fetchForProvider(id) {
+    setCurrentProviderId(id);
+    await discover(id);
+  }
+
+  async function addManualModel(event) {
+    event.preventDefault();
+    if (!currentProviderId || !manualModel.trim()) { setError("Choose a provider and enter a model ID."); return; }
+    setBusy(true); setError(""); setStatus("");
     try {
       await apiRequest("models", "POST", {
-        provider_key_id: selectedProvider, model_id: modelId.trim(), display_name: modelName.trim() || modelId.trim()
+        provider_key_id: currentProviderId, model_id: manualModel.trim(), display_name: manualModel.trim()
       });
-      setModelId(""); setModelName("");
-      setStatus("Model added to your account library.");
-      await refresh();
+      setManualModel(""); setStatus("Model added."); await refresh();
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
 
   async function deleteProvider(id) {
-    if (!window.confirm("Delete this provider key and its connection?")) return;
+    if (!window.confirm("Delete this provider key? Its linked model records will no longer be usable.")) return;
     setBusy(true); setError(""); setStatus("");
     try {
       await apiRequest("providers", "DELETE", undefined, `&id=${encodeURIComponent(id)}`);
-      setStatus("Provider deleted.");
-      await refresh();
+      if (currentProviderId === id) { setCurrentProviderId(""); setDiscovered([]); }
+      setStatus("Provider key deleted."); await refresh();
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
@@ -98,50 +132,61 @@ export default function ProviderManager({ onModelsChange }) {
   return <div>
     <div className="settings-row" style={{alignItems:"flex-start"}}>
       <span className="settings-symbol"><ShieldCheck size={18}/></span>
-      <div><strong>Encrypted BYOK vault</strong><p>Keys are sent over HTTPS to the hosted API and encrypted server-side. They are never saved in browser storage or returned by the API.</p></div>
-      <button className="icon-btn" onClick={refresh} aria-label="Refresh providers" disabled={busy}><RefreshCw size={15}/></button>
+      <div><strong>Encrypted API key vault</strong><p>Keys are encrypted by the hosted service. They are not stored in browser storage or returned to this page.</p></div>
+      <button className="icon-btn" onClick={refresh} aria-label="Refresh" disabled={busy}><RefreshCw size={15}/></button>
     </div>
 
-    <form onSubmit={saveProvider} style={{display:"grid",gap:9,padding:"14px 0",borderTop:"1px solid var(--line)"}}>
-      <strong style={{fontSize:12}}>Add API provider</strong>
-      <input style={field} value={providerName} onChange={e=>setProviderName(e.target.value)} placeholder="Provider name (e.g. OpenAI, My Gateway)" required />
-      <input style={field} value={providerId} onChange={e=>setProviderId(e.target.value)} placeholder="Provider ID" required />
-      <input style={field} type="url" value={baseUrl} onChange={e=>setBaseUrl(e.target.value)} placeholder="HTTPS API base URL" required />
-      <input style={field} type="password" autoComplete="off" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder="Provider API key" required />
-      <button className="primary-wide" type="submit" disabled={busy || !apiKey.trim()} style={{marginTop:2}}><Plus size={14} style={{verticalAlign:"middle",marginRight:6}}/>Save encrypted provider</button>
-    </form>
+    {!showNewKey ? <button className="primary-wide" onClick={() => {setShowNewKey(true);setError("");setStatus("");}} style={{margin:"13px 0 16px"}}><Plus size={15} style={{verticalAlign:"middle",marginRight:7}}/>New key</button> :
+      <form onSubmit={saveProvider} style={{display:"grid",gap:9,padding:"14px 0",borderTop:"1px solid var(--line)"}}>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}><strong style={{fontSize:12}}>Connect a provider</strong><button type="button" className="icon-btn" onClick={()=>setShowNewKey(false)}><ChevronDown size={16}/></button></div>
+        <input style={field} value={providerName} onChange={e=>setProviderName(e.target.value)} placeholder="Provider name (e.g. OpenAI, OpenRouter)" required />
+        <select style={field} value={providerId} onChange={e=>{setProviderId(e.target.value); if(e.target.value==="openai-compatible")setBaseUrl("https://api.openai.com/v1"); if(e.target.value==="openrouter")setBaseUrl("https://openrouter.ai/api/v1"); if(e.target.value==="groq")setBaseUrl("https://api.groq.com/openai/v1"); if(e.target.value==="gemini")setBaseUrl("https://generativelanguage.googleapis.com/v1beta/openai");}}>
+          <option value="openai-compatible">OpenAI-compatible</option><option value="openrouter">OpenRouter</option><option value="groq">Groq</option><option value="gemini">Google Gemini (OpenAI-compatible)</option><option value="custom">Custom OpenAI-compatible</option>
+        </select>
+        <input style={field} type="url" value={baseUrl} onChange={e=>setBaseUrl(e.target.value)} placeholder="HTTPS API base URL" required />
+        <input style={field} type="password" autoComplete="new-password" value={apiKey} onChange={e=>setApiKey(e.target.value)} placeholder="Paste provider API key" required />
+        <button className="primary-wide" type="submit" disabled={busy || !apiKey.trim()} style={{marginTop:4}}><KeyRound size={14} style={{verticalAlign:"middle",marginRight:7}}/>{busy ? "Saving…" : "Save key & fetch models"}</button>
+      </form>
+    }
 
-    <form onSubmit={saveModel} style={{display:"grid",gap:9,padding:"14px 0",borderTop:"1px solid var(--line)"}}>
-      <strong style={{fontSize:12}}>Add a model to your library</strong>
-      <select style={field} value={selectedProvider} onChange={e=>setSelectedProvider(e.target.value)} required>
-        <option value="">Select a saved provider</option>
-        {providers.map(p=><option key={p.id} value={p.id}>{p.display_name}</option>)}
-      </select>
-      <input style={field} value={modelId} onChange={e=>setModelId(e.target.value)} placeholder="Model ID (e.g. gpt-4.1)" required />
-      <input style={field} value={modelName} onChange={e=>setModelName(e.target.value)} placeholder="Display name (optional)" />
-      <button className="primary-wide" type="submit" disabled={busy || !selectedProvider || !modelId.trim()} style={{marginTop:2}}>Add model</button>
-    </form>
+    {error && <p role="alert" style={{fontSize:11,color:"#b33b32",lineHeight:1.5}}>{error}</p>}
+    {status && <p role="status" style={{fontSize:11,color:"#47744f",lineHeight:1.5}}>{status}</p>}
 
-    {error && <p role="alert" style={{fontSize:11,color:"#b33b32"}}>{error}</p>}
-    {status && <p role="status" style={{fontSize:11,color:"#47744f"}}>{status}</p>}
+    {discovered.length > 0 && <section style={{border:"1px solid var(--line)",borderRadius:10,padding:12,margin:"12px 0"}}>
+      <strong style={{fontSize:12}}>Available models</strong>
+      <p style={{fontSize:10,color:"var(--muted)",margin:"5px 0 10px"}}>Select models to add to your DEHIAGPT model picker.</p>
+      <div style={{display:"grid",gap:7,maxHeight:190,overflowY:"auto"}}>
+        {discovered.map(m=><label key={m.model_id} style={{display:"flex",gap:8,alignItems:"center",fontSize:11}}>
+          <input type="checkbox" checked={selectedModels.includes(m.model_id)} onChange={e=>setSelectedModels(old=>e.target.checked?[...old,m.model_id]:old.filter(x=>x!==m.model_id))}/>
+          <span>{m.display_name}</span><span style={{marginLeft:"auto",color:"var(--muted)",fontSize:9}}>{m.model_id}</span>
+        </label>)}
+      </div>
+      <button className="primary-wide" onClick={addSelectedModels} disabled={busy || !selectedModels.length}>Add selected models ({selectedModels.length})</button>
+    </section>}
 
-    <div style={{borderTop:"1px solid var(--line)",paddingTop:13}}>
-      <strong style={{fontSize:12}}>Saved providers</strong>
-      {providers.length === 0 && <p style={{fontSize:11,color:"var(--muted)"}}>No providers saved yet.</p>}
+    <div style={{borderTop:"1px solid var(--line)",paddingTop:13,marginTop:12}}>
+      <strong style={{fontSize:12}}>Connected providers</strong>
+      {providers.length === 0 && <p style={{fontSize:11,color:"var(--muted)"}}>No keys connected. Select New key to begin.</p>}
       {providers.map(p=><div key={p.id} className="settings-row">
-        <span className="settings-symbol"><ShieldCheck size={17}/></span>
+        <span className="settings-symbol"><KeyRound size={16}/></span>
         <div><strong>{p.display_name}</strong><p>{p.provider_id} · {p.status}</p></div>
+        <button className="icon-btn" title="Fetch models" onClick={()=>fetchForProvider(p.id)} disabled={!!discoveringId}><Download size={15}/></button>
         <button className="icon-btn" onClick={()=>deleteProvider(p.id)} disabled={busy} aria-label={`Delete ${p.display_name}`}><Trash2 size={15}/></button>
       </div>)}
     </div>
-    <div style={{borderTop:"1px solid var(--line)",paddingTop:13}}>
-      <strong style={{fontSize:12}}>Your model library</strong>
-      {models.length === 0 && <p style={{fontSize:11,color:"var(--muted)"}}>Add a provider and then enter its model ID.</p>}
-      {models.map(m=><div key={m.id} className="settings-row">
-        <span className="settings-symbol">AI</span>
-        <div><strong>{m.display_name}</strong><p>{m.provider_id} · {m.model_id}</p></div>
-      </div>)}
+
+    <form onSubmit={addManualModel} style={{display:"grid",gap:8,borderTop:"1px solid var(--line)",paddingTop:13,marginTop:8}}>
+      <strong style={{fontSize:12}}>Add a model manually</strong>
+      <select style={field} value={currentProviderId} onChange={e=>setCurrentProviderId(e.target.value)} required>
+        <option value="">Choose connected provider</option>{providers.map(p=><option key={p.id} value={p.id}>{p.display_name}</option>)}
+      </select>
+      <input style={field} value={manualModel} onChange={e=>setManualModel(e.target.value)} placeholder="Model ID (e.g. gpt-4.1)" required/>
+      <button className="menu-add" type="submit" disabled={busy || !currentProviderId || !manualModel.trim()}><Plus size={13}/> Add model ID</button>
+    </form>
+
+    <div style={{borderTop:"1px solid var(--line)",paddingTop:13,marginTop:13}}>
+      <strong style={{fontSize:12}}>Your model library ({models.length})</strong>
+      {models.map(m=><div key={m.id} className="settings-row"><span className="settings-symbol">AI</span><div><strong>{m.display_name}</strong><p>{m.provider_id} · {m.model_id}</p></div></div>)}
     </div>
-    <div className="security-note"><ShieldCheck size={14}/> Use a test or low-risk provider key first. Never share your key in chat.</div>
   </div>;
 }
