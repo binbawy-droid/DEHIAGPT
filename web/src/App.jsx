@@ -75,7 +75,7 @@ export default function App() {
       <div className="side-spacer"/>
       <div className="plan-card">
         <div className="plan-icon"><ShieldCheck size={17}/></div>
-        <div><strong>Bring your own models</strong><p>Your keys. Your providers. Your control.</p></div>
+        <div><strong>Bring your own models</strong><p>Connect a provider after secure account setup is ready.</p></div>
         <button className="text-arrow" onClick={() => setShowSettings(true)}>Set up</button>
       </div>
       <button className="account-row" onClick={() => setShowSettings(true)}>
@@ -127,7 +127,7 @@ export default function App() {
             <button className="send-btn" disabled={!canSend} onClick={() => sendMessage()} aria-label="Send message"><ArrowUp size={18}/></button>
           </div>
         </div>
-        <div className="composer-foot"><span><ShieldCheck size={12}/> Your provider keys stay private and encrypted</span><span>DEHIAGPT can make mistakes. Verify important information.</span></div>
+        <div className="composer-foot"><span><ShieldCheck size={12}/> Preview mode · Do not enter API keys yet</span><span>DEHIAGPT can make mistakes. Verify important information.</span></div>
       </div>
       <div className="status-line"><span className="status-dot"/>{notice}</div>
     </main>
@@ -140,7 +140,7 @@ export default function App() {
         <div className="settings-row"><span className="settings-symbol"><Zap size={18}/></span><div><strong>Custom model providers</strong><p>OpenAI-compatible endpoints and manually entered model IDs.</p></div><span className="tag pending">Coming next</span></div>
         <div className="settings-row"><span className="settings-symbol"><Globe2 size={18}/></span><div><strong>Use on every device</strong><p>Browser, installed PWA, and desktop app will share one account.</p></div><span className="tag pending">Coming next</span></div>
         <button className="primary-wide" onClick={() => {setShowSettings(false);setNotice("Account authentication is the next hosted integration milestone.");}}>Continue</button>
-        <div className="security-note"><ShieldCheck size={14}/> Never paste API keys into public chat messages.</div>
+        <div className="security-note"><ShieldCheck size={14}/> Secure key storage is not active in this preview. Do not enter API keys until the encrypted vault is connected.</div>
       </section>
     </div>}
   </div>;
