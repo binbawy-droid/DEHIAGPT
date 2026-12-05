@@ -1,4 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
+import { supabase } from "./lib/supabase.js";
+import AuthModal from "./AuthModal.jsx";
 import {
   Activity, ArrowDown, ArrowUp, Atom, AudioLines, Check, ChevronDown, ChevronLeft,
   CircleHelp, Code2, Command, FileText, Globe2, Menu, MessageSquarePlus, MoreHorizontal,
@@ -24,6 +26,15 @@ export default function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [notice, setNotice] = useState("Web workspace preview · Connect the hosted account service to enable chat");
   const [mobileMenu, setMobileMenu] = useState(false);
+  const [session, setSession] = useState(null);
+  const [showAuth, setShowAuth] = useState(false);
+
+  useEffect(() => {
+    if (!supabase) return;
+    supabase.auth.getSession().then(({ data }) => setSession(data.session));
+    const { data: authListener } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
+    return () => authListener.subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     const handler = event => { event.preventDefault(); setInstallPrompt(event); };
@@ -79,7 +90,7 @@ export default function App() {
         <button className="text-arrow" onClick={() => setShowSettings(true)}>Set up</button>
       </div>
       <button className="account-row" onClick={() => setShowSettings(true)}>
-        <span className="avatar">B</span><span className="account-copy"><strong>DEHIAGPT account</strong><small>Sign in to sync your workspace</small></span><MoreHorizontal size={18}/>
+        <span className="avatar">B</span><span className="account-copy"><strong>{session?.user?.email || "DEHIAGPT account"}</strong><small>{session ? "Signed in · Workspace sync" : "Sign in to sync your workspace"}</small></span><MoreHorizontal size={18}/>
       </button>
     </aside>}
 
@@ -94,7 +105,7 @@ export default function App() {
         <div className="top-actions">
           <button className="icon-btn" onClick={() => setDark(!dark)} aria-label="Toggle theme">{dark ? <Sun size={18}/> : <Moon size={18}/>}</button>
           <button className="install-btn" onClick={installApp}><Upload size={15}/> Install app</button>
-          <button className="sign-in" onClick={() => setShowSettings(true)}>Sign in</button>
+          <button className="sign-in" onClick={() => session ? supabase?.auth.signOut() : setShowAuth(true)}>{session ? "Sign out" : "Sign in"}</button>
         </div>
       </header>
 
@@ -131,6 +142,8 @@ export default function App() {
       </div>
       <div className="status-line"><span className="status-dot"/>{notice}</div>
     </main>
+
+    {showAuth && <AuthModal onClose={() => setShowAuth(false)} onSuccess={() => { setShowAuth(false); setNotice("Signed in. Secure provider vault setup is the next step."); }} />}
 
     {showSettings && <div className="modal-backdrop" onMouseDown={e => {if(e.target===e.currentTarget)setShowSettings(false);}}>
       <section className="settings-modal">
