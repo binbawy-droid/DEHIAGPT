@@ -131,6 +131,37 @@ Deno.serve(async (req: Request) => {
       return json({ deleted: true });
     }
 
+    if (req.method === "GET" && action === "discover_models") {
+      const providerKeyId = url.searchParams.get("provider_key_id");
+      if (!providerKeyId) return json({ error: "Provider id required" }, 400);
+      const providers = await db(
+        `provider_keys?id=eq.${encodeURIComponent(providerKeyId)}&user_id=eq.${user.id}&select=id,base_url,encrypted_secret,status`,
+        "GET", undefined, schemaHeaders,
+      );
+      if (!providers.length || providers[0].status !== "active") {
+        return json({ error: "Provider key not found or inactive" }, 404);
+      }
+      const baseUrl = String(providers[0].base_url ?? "").replace(/\\/$/, "");
+      if (!/^https:\\/\\//i.test(baseUrl)) return json({ error: "Provider URL must use HTTPS" }, 400);
+      const apiKey = await decryptSecret(providers[0].encrypted_secret);
+      const upstream = await fetch(`${baseUrl}/models`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+      });
+      const raw = await upstream.text();
+      let payload: any = {};
+      try { payload = JSON.parse(raw); } catch { payload = {}; }
+      if (!upstream.ok) {
+        return json({ error: payload?.error?.message || payload?.message || `Provider model discovery failed (${upstream.status})` }, upstream.status);
+      }
+      const source = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : [];
+      const discovered = source.map((item: any) => {
+        const id = String(item?.id ?? item?.name ?? "").trim();
+        return id ? { model_id: id, display_name: String(item?.name ?? id), owned_by: item?.owned_by ?? null } : null;
+      }).filter(Boolean);
+      return json({ models: discovered, count: discovered.length });
+    }
+
     if (req.method === "GET" && action === "models") {
       const rows = await db(`models?user_id=eq.${user.id}&select=id,provider_key_id,provider_id,model_id,display_name,base_url,capabilities,is_favorite,created_at&order=created_at.desc`, "GET", undefined, schemaHeaders);
       return json({ models: rows });
