@@ -32,3 +32,11 @@ test("rejects oversized and malformed JSON bodies", async () => {
   const malformed = new Request("https://local.test", { method: "POST", body: "{" });
   await assert.rejects(() => readJsonBody(malformed), /INVALID_JSON/);
 });
+
+
+test("allows only the fixed public keyless model hosts", () => {
+  assert.equal(validateProviderUrl("llmfaucet", "https://api.llmfaucet.dev/v1").hostname, "api.llmfaucet.dev");
+  assert.equal(validateProviderUrl("aihorde", "https://oai.aihorde.net/v1/models").hostname, "oai.aihorde.net");
+  assert.throws(() => validateProviderUrl("llmfaucet", "https://attacker.example/v1"));
+  assert.throws(() => validateProviderUrl("aihorde", "http://oai.aihorde.net/v1"));
+});
