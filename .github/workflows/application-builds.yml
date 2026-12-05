@@ -1,0 +1,47 @@
+name: DEHIAGPT application builds
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "src/**"
+      - "main.js"
+      - "preload.js"
+      - "providers.js"
+      - "package.json"
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "src/**"
+      - "main.js"
+      - "preload.js"
+      - "providers.js"
+      - "package.json"
+
+jobs:
+  web-pwa:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package.json
+      - run: npm install
+      - run: npm run build
+
+  desktop:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - run: npm run build
