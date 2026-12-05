@@ -64,7 +64,32 @@ function App() {
     window.cyberspace.onWorkspaceRefresh(()=>loadFiles());
     window.cyberspace.onStudioStatus(value=>setStudioStatus(value));
     const removeBotLog=window.cyberspace.onBotLog(value=>{setBotLogs(old=>(old+value).slice(-50000));if(String(value).includes("Process exited")||String(value).includes("Process error"))setBotRunning(false);});
-    (async()=>{try{const st=await window.cyberspace.status();setGateway(st.apiUrl);setConnected(st.keyConfigured);const ps=await window.cyberspace.listProjects();setProjects(ps);const active=ps.includes("NewProject")?"NewProject":ps[0];setProject(active||"NewProject");setFiles(await window.cyberspace.listFiles(active||"NewProject","."));setChats(await window.cyberspace.loadChats()||[]);setBotProfiles(await window.cyberspace.loadBotLibrary()||[]);await refreshProviders();try{const env=await window.cyberspace.detectEnvironment();const found=[env.python,env.ollama,env.agents?.claude,env.agents?.codex,env.agents?.gemini].filter(Boolean);setStatus("Environment detected · "+(found.length?found.join(" · "):"No optional runtimes found; core app is ready."));}catch{}if(!st.keyConfigured)setStatus("Add a provider key to begin.");}catch(e){setStatus(e.message);}})();
+    (async()=>{
+      try {
+        const [st, ps, history, profiles] = await Promise.all([
+          window.cyberspace.status(),
+          window.cyberspace.listProjects(),
+          window.cyberspace.loadChats(),
+          window.cyberspace.loadBotLibrary()
+        ]);
+        setGateway(st.apiUrl);
+        setConnected(st.keyConfigured);
+        if (!st.keyConfigured) setStatus("Ready · Add a provider key to start chatting.");
+        const active = ps.includes("NewProject") ? "NewProject" : ps[0];
+        setProjects(ps);
+        setProject(active || "NewProject");
+        setChats(history || []);
+        setBotProfiles(profiles || []);
+        if (active) window.cyberspace.listFiles(active, ".").then(setFiles).catch(() => {});
+        refreshProviders().catch(error => setStatus("Provider check failed: " + error.message));
+        window.cyberspace.detectEnvironment().then(env => {
+          const found = [env.python, env.ollama, env.agents?.claude, env.agents?.codex, env.agents?.gemini].filter(Boolean);
+          if (found.length) setStatus(old => old.startsWith("Ready") ? "Ready · Existing tools detected: " + found.join(" · ") : old);
+        }).catch(() => {});
+      } catch (e) {
+        setStatus("Startup warning: " + e.message);
+      }
+    })();
   },[]);
   async function attachFiles(){try{const selected=await window.cyberspace.openFiles();if(!selected.length)return;setAttachments(old=>[...old,...selected.filter(x=>!old.some(y=>y.path===x.path))]);setStatus(selected.length+" file(s) selected");}catch(e){setStatus("File selection failed: "+e.message);}}
   async function ingestPdf(){
