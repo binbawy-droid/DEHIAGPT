@@ -30,7 +30,7 @@ export default function App() {
   const fileRef = useRef(null);
 
   const configured = Boolean(supabase);
-  const canSend = useMemo(() => Boolean(session?.access_token && (draft.trim() || attachments.length) && !sending), [session, draft, attachments, sending]);
+  const canSend = useMemo(() => Boolean(session?.access_token && draft.trim() && !sending), [session, draft, attachments, sending]);
 
   useEffect(() => {
     if (!supabase) return;
@@ -164,7 +164,7 @@ export default function App() {
               <form className="composer" onSubmit={sendMessage}>
                 <textarea value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); } }} placeholder="Send a message or drop a file…" rows={2} />
                 <div className="composer-footer">
-                  <div className="composer-tools"><button type="button" onClick={() => fileRef.current?.click()}>⌁ <span>Files</span></button><input ref={fileRef} type="file" multiple hidden onChange={e => setAttachments(Array.from(e.target.files || []).map(f => ({ name: f.name })))} /><button type="button" className="tool-disabled" title="Image input will be enabled in a later release">▧ <span>Images</span></button><button type="button" className="tool-disabled" title="Reasoning controls are coming soon">✧ <span>Reasoning</span></button></div>
+                  <div className="composer-tools"><button type="button" className="tool-disabled" disabled title="File uploads are not connected to the web chat yet">⌁ <span>Files</span></button><button type="button" className="tool-disabled" title="Image input will be enabled in a later release">▧ <span>Images</span></button><button type="button" className="tool-disabled" title="Reasoning controls are coming soon">✧ <span>Reasoning</span></button></div>
                   <button className="send-button" disabled={!canSend} aria-label="Send message">{sending ? "…" : "➤"}</button>
                 </div>
               </form>
