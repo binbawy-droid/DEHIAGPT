@@ -14,6 +14,8 @@ const PROVIDER_HOSTS = Object.freeze({
   huggingface: ["router.huggingface.co"],
   "ollama-cloud": ["ollama.com"],
   llm7: ["api.llm7.io"],
+  llmfaucet: ["api.llmfaucet.dev"],
+  aihorde: ["oai.aihorde.net"],
   siliconflow: ["api.siliconflow.com"],
 });
 
@@ -28,12 +30,12 @@ export function validateProviderUrl(providerId, rawUrl, allowQuery = false) {
   return url;
 }
 
-export async function providerFetch(providerId, target, init = {}) {
+export async function providerFetch(providerId, target, init = {}, timeoutMs = 25_000) {
   const url = validateProviderUrl(providerId, target, true);
   return await fetch(url, {
     ...init,
     redirect: "error",
-    signal: AbortSignal.timeout(25_000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 }
 
