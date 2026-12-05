@@ -188,7 +188,7 @@ ipcMain.handle("dialog:openFiles", async () => {
 
 ipcMain.handle("auth:set-key", (_event, key) => { API_KEY = String(key || "").trim(); return Boolean(API_KEY); });
 function runVersionCommand(command, args = []) {
-  return new Promise(resolve => execFile(command, args, { windowsHide: true, timeout: 8000, maxBuffer: 128 * 1024 }, (error, stdout, stderr) => {
+  return new Promise(resolve => execFile(command, args, { windowsHide: true, timeout: 2500, maxBuffer: 128 * 1024 }, (error, stdout, stderr) => {
     const output = (stdout || stderr || "").trim();
     resolve(error ? null : output.split(/\\r?\\n/)[0].slice(0, 180));
   }));
@@ -196,12 +196,23 @@ function runVersionCommand(command, args = []) {
 async function detectLocalEnvironment() {
   const result = { platform: process.platform, python: null, pythonPath: null, ollama: null, node: process.versions.node, agents: {} };
   if (process.platform !== "win32") return result;
-  for (const [command, args] of [["py", ["-3", "--version"]], ["python", ["--version"]], ["python3", ["--version"]]]) {
-    const version = await runVersionCommand(command, args);
-    if (version) { result.python = version; result.pythonPath = command; break; }
+  const pythonChecks = await Promise.all([
+    runVersionCommand("py", ["-3", "--version"]),
+    runVersionCommand("python", ["--version"]),
+    runVersionCommand("python3", ["--version"])
+  ]);
+  const pythonIndex = pythonChecks.findIndex(Boolean);
+  if (pythonIndex >= 0) {
+    result.python = pythonChecks[pythonIndex];
+    result.pythonPath = ["py", "python", "python3"][pythonIndex];
   }
-  result.ollama = await runVersionCommand("ollama", ["--version"]);
-  for (const [id, command] of Object.entries({ claude: "claude", codex: "codex", gemini: "gemini" })) result.agents[id] = await runVersionCommand(command, ["--version"]);
+  const agentEntries = Object.entries({ claude: "claude", codex: "codex", gemini: "gemini" });
+  const checks = await Promise.all([
+    runVersionCommand("ollama", ["--version"]),
+    ...agentEntries.map(([, command]) => runVersionCommand(command, ["--version"]))
+  ]);
+  result.ollama = checks[0];
+  agentEntries.forEach(([id], index) => { result.agents[id] = checks[index + 1]; });
   return result;
 }
 ipcMain.handle("environment:detect", () => detectLocalEnvironment());
