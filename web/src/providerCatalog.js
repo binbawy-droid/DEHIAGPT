@@ -5,6 +5,8 @@
 // enabled until a native protocol/authentication adapter is implemented and tested.
 
 export const PROVIDER_CATALOG = [
+  { id: "openai", name: "OpenAI", mode: "openai-compatible", baseUrl: "https://api.openai.com/v1", note: "OpenAI API; OpenAI-compatible chat and model discovery" },
+  { id: "anthropic", name: "Anthropic Claude", mode: "native", baseUrl: "https://api.anthropic.com/v1", note: "Native Anthropic Messages API adapter" },
   { id: "google", name: "Google Gemini", mode: "openai-compatible", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", note: "Gemini OpenAI-compatible endpoint" },
   { id: "groq", name: "Groq", mode: "openai-compatible", baseUrl: "https://api.groq.com/openai/v1", note: "OpenAI-compatible" },
   { id: "cerebras", name: "Cerebras", mode: "openai-compatible", baseUrl: "https://api.cerebras.ai/v1", note: "OpenAI-compatible" },
