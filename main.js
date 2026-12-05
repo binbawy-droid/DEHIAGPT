@@ -187,6 +187,24 @@ ipcMain.handle("dialog:openFiles", async () => {
 });
 
 ipcMain.handle("auth:set-key", (_event, key) => { API_KEY = String(key || "").trim(); return Boolean(API_KEY); });
+function runVersionCommand(command, args = []) {
+  return new Promise(resolve => execFile(command, args, { windowsHide: true, timeout: 8000, maxBuffer: 128 * 1024 }, (error, stdout, stderr) => {
+    const output = (stdout || stderr || "").trim();
+    resolve(error ? null : output.split(/\\r?\\n/)[0].slice(0, 180));
+  }));
+}
+async function detectLocalEnvironment() {
+  const result = { platform: process.platform, python: null, pythonPath: null, ollama: null, node: process.versions.node, agents: {} };
+  if (process.platform !== "win32") return result;
+  for (const [command, args] of [["py", ["-3", "--version"]], ["python", ["--version"]], ["python3", ["--version"]]]) {
+    const version = await runVersionCommand(command, args);
+    if (version) { result.python = version; result.pythonPath = command; break; }
+  }
+  result.ollama = await runVersionCommand("ollama", ["--version"]);
+  for (const [id, command] of Object.entries({ claude: "claude", codex: "codex", gemini: "gemini" })) result.agents[id] = await runVersionCommand(command, ["--version"]);
+  return result;
+}
+ipcMain.handle("environment:detect", () => detectLocalEnvironment());
 ipcMain.handle("app:status", () => ({
   apiUrl: API_URL,
   keyConfigured: Boolean(API_KEY || Object.keys(providerKeys).some(id => id !== "meshy")),
