@@ -22,7 +22,8 @@ The function intentionally fails closed with HTTP 503 for vault writes/chat unti
 
 ## Current limitations
 
-- Chat currently uses the OpenAI-compatible `/chat/completions` API shape. Provider-specific adapters (including native Anthropic Messages API) and streaming are still pending.
+- Chat supports OpenAI-compatible providers, native Anthropic Messages API, native Cohere v2 Chat, and Cloudflare Workers AI OpenAI-compatible chat. Streaming remains pending.
+- Cohere model discovery uses `GET /v1/models?endpoint=chat`; Cloudflare Workers AI uses its account-scoped AI Models Search endpoint and chat-completions route. Cloudflare base URL format: `https://api.cloudflare.com/client/v4/accounts/<ACCOUNT_ID>/ai/v1`.
 - The browser account UI currently supports email/password sign-in and registration. Configure email confirmation and leaked-password protection in Supabase Auth before public launch.
-- Provider key/model UI, conversation persistence, rate limits, usage metering, and automated security tests remain to be completed.
+- Conversation persistence, rate limits, usage metering, SSRF protections, and broader automated security tests remain to be completed. Provider adapter protocol tests run with `npm test`.
 - The `dehiagpt` schema is intentionally not exposed to browser clients. Only the server Edge Function uses the service role to access it, and every query is filtered by the authenticated user ID.
