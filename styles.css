@@ -3,3 +3,39 @@
 
 .modal{position:fixed;inset:0;background:#05070bd9;display:grid;place-items:center;padding:22px;z-index:20}.modal.hidden{display:none}.provider-dialog{width:min(900px,96vw);max-height:90vh;overflow:auto;background:#171c26;border:1px solid #364153;border-radius:14px;box-shadow:0 24px 80px #0009}.provider-head{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--line)}.provider-head h2{margin:5px 0 0;font-size:19px}.provider-layout{display:grid;grid-template-columns:260px 1fr;min-height:440px}.provider-list{padding:17px 12px;border-right:1px solid var(--line)}.provider-form{padding:18px;display:flex;flex-direction:column;gap:11px}.provider-form label{display:flex;flex-direction:column;gap:6px;color:#bdc8d8;font-size:11px}.provider-form input,.provider-form select,.provider-form textarea{width:100%;background:#101722;border:1px solid #354154;border-radius:7px;color:#e7edf7;padding:10px;font:12px "Segoe UI",Arial}.provider-form textarea{resize:vertical}.provider-item{padding:11px;margin:5px 0;background:#202735;border:1px solid #303b4d;border-radius:8px;cursor:pointer}.provider-item strong{display:block;font-size:12px}.provider-item small{display:block;color:#91a0b4;margin-top:4px;font-size:10px}.provider-actions{display:flex;gap:8px;justify-content:flex-end}.provider-message{font-size:11px;color:#9aa8ba;line-height:1.5;margin:0}.provider-item .configured{color:#62c6a7}.provider-item .missing{color:#d9b36c}
 @media(max-width:1100px){.top-actions{gap:5px}.top-actions .secondary{padding:8px;font-size:10px}.route-badge{display:none}.model-picker select{width:145px!important}.provider-layout{grid-template-columns:210px 1fr}}
+
+
+/* DEHIAGPT Nebula-inspired desktop visual system */
+:root{color-scheme:dark;--bg:#080b16;--panel:#0d1020;--panel2:#171b31;--line:rgba(170,157,224,.18);--text:#f3f0fb;--muted:#aaa5bd;--accent:#8b3de0}
+body{background:radial-gradient(ellipse at 54% 62%,rgba(108,54,135,.22),transparent 38%),radial-gradient(ellipse at 90% 15%,rgba(28,75,130,.2),transparent 34%),#080b16;color:var(--text)}
+.app-shell{background:transparent;gap:0;padding:12px;height:100vh;min-height:620px}
+.sidebar{width:292px;flex-basis:292px;background:rgba(9,11,22,.94);border:1px solid rgba(174,153,224,.12);border-right:0;border-radius:22px 0 0 22px;padding:22px 16px;backdrop-filter:blur(20px)}
+.brand{padding:4px 8px 28px;gap:13px}.brand-mark{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#a855f7,#4c1d95 70%,#25134c);box-shadow:0 0 28px #8b3de055;font-size:22px}.brand strong{font-size:14px;letter-spacing:1.8px}.brand small{font-size:10px;letter-spacing:3px;color:#bca4e7}
+.new-chat{background:linear-gradient(110deg,#6320a2,#35134f);border:1px solid #9b5bd6;color:#fff;border-radius:13px;padding:14px 16px;margin-bottom:22px;box-shadow:0 8px 28px #42106b33}
+.sidebar-nav button.selected{background:rgba(136,67,206,.24);border-color:rgba(184,130,242,.3);color:#eee4ff}
+.section-label,.eyebrow{color:#938ba8;letter-spacing:1.6px}
+.history-item{border-radius:9px;padding:11px 12px;color:#c4bfd1}.history-item:hover,.history-item.active{background:rgba(120,75,165,.2);color:#fff}
+.sidebar-bottom{border-top:1px solid var(--line)}.sidebar select,.top-actions select{background:#171a2a;border:1px solid #49405e;border-radius:11px;color:#f4efff}
+.subtle-button{background:rgba(123,66,170,.16);border:1px solid rgba(178,126,225,.24);border-radius:10px;color:#e5d8f7}
+.side-note{color:#827c94}
+.main{background:rgba(9,12,24,.9);border:1px solid rgba(179,158,229,.2);border-radius:0 24px 24px 0;overflow:hidden;backdrop-filter:blur(22px)}
+.topbar{height:68px;flex-basis:68px;background:rgba(13,16,31,.86);border-bottom:1px solid var(--line);padding:0 25px}
+.topbar h1{font-size:15px}.model-picker{background:linear-gradient(135deg,#30354a,#171a2b);border:1px solid #514a66;border-radius:999px;padding:5px 12px}.model-picker select{background:transparent!important;border:0!important;width:190px!important;padding:5px}
+.connection{color:#c8a6fa}.route-badge{background:#211336;border-color:#6b3c91;color:#d9b7ff}
+.secondary{background:rgba(54,43,77,.72);border:1px solid rgba(177,139,223,.24);border-radius:10px;color:#e8ddf7}
+.content{background:transparent}.chat-panel{background:transparent}.messages{padding:30px max(24px,calc((100% - 880px)/2))}
+.welcome{padding-top:10vh}.dehia-welcome{max-width:720px;padding-top:7vh}.dehia-orb{width:76px;height:76px;margin:0 auto 26px;border-radius:50%;display:grid;place-items:center;background:radial-gradient(circle at 35% 30%,#f3c4ff 0,#b65bea 20%,#6421a0 46%,#171c42 72%);border:1px solid #d8a6ff;box-shadow:0 0 18px #a94bff99,0 0 54px #7d3bdc55,inset 0 0 16px #f7caff66}.dehia-orb span{font-size:30px;color:#fff;text-shadow:0 0 16px #fff}
+.dehia-welcome h2{font-size:34px;font-weight:500;letter-spacing:-1px;color:#f5f1fb}.dehia-welcome p{font-size:14px;color:#c1bbd0}
+.welcome-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:32px auto 0;max-width:760px}
+.welcome-card{min-height:116px;text-align:left;padding:17px 16px;border-radius:17px;border:1px solid rgba(188,151,231,.3);background:linear-gradient(145deg,rgba(55,43,78,.78),rgba(19,26,48,.88));color:#f4edff;cursor:pointer;transition:transform .16s,border-color .16s,background .16s}
+.welcome-card:hover{transform:translateY(-3px);border-color:#b77be8;background:linear-gradient(145deg,rgba(85,49,116,.88),rgba(23,31,57,.95))}
+.welcome-card strong{display:block;font-size:13px;margin-bottom:12px}.welcome-card span{display:block;font-size:11px;line-height:1.5;color:#c5bdd3}
+.message{max-width:880px}.message.user .body{background:rgba(82,59,111,.32);border:1px solid rgba(183,143,224,.22);border-radius:16px}
+.composer-wrap{padding:10px 24px 18px}.composer{max-width:920px;background:linear-gradient(145deg,rgba(39,38,53,.96),rgba(24,29,45,.98));border:1px solid rgba(193,177,219,.38);border-radius:22px;padding:12px 15px 10px;box-shadow:0 18px 60px #0005}
+.composer textarea{min-height:76px;padding:10px 12px;font-size:14px}.composer-footer{color:#aaa3b8}.send-button{background:linear-gradient(135deg,#a344e7,#6420a5);border:1px solid #c17bff;border-radius:999px;color:#fff;padding:11px 19px;box-shadow:0 0 20px #8b3de044}
+.statusbar{background:#080a13;border-top:1px solid var(--line);color:#948ca5}
+.workspace-panel{background:#101426;border-left:1px solid var(--line)}
+.modal{background:#05040bdc;backdrop-filter:blur(10px)}.provider-dialog,.agent-dialog{background:#111526;border:1px solid rgba(177,139,223,.3);border-radius:18px}
+.provider-item,.agent-row{background:rgba(39,39,60,.72);border-color:var(--line);border-radius:12px}
+@media(max-width:1050px){.sidebar{width:235px;flex-basis:235px}.top-actions{gap:5px}.top-actions .secondary{padding:7px 9px;font-size:10px}.welcome-cards{grid-template-columns:1fr}.dehia-welcome{padding-top:2vh}.dehia-welcome h2{font-size:27px}}
+@media(max-width:760px){.app-shell{padding:0}.sidebar{width:190px;flex-basis:190px;border-radius:0}.main{border-radius:0}.topbar{padding:0 12px}.top-actions .secondary{display:none}.welcome-cards{max-width:360px}.dehia-welcome h2{font-size:23px}}
