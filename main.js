@@ -7,8 +7,6 @@ const fs = require("fs/promises");
 const { execFile, spawn } = require("child_process");
 const { PLUGIN_TOOLS, executePlugin } = require("./plugins");
 
-let API_KEY = process.env.FREELLMAPI_KEY || process.env.UNIFIED_API_KEY || "";
-const API_URL = (process.env.FREELLMAPI_URL || process.env.UNIFIED_API_URL || "http://127.0.0.1:31415/v1").replace(/\/+$/, "");
 const PROJECTS_ROOT = path.resolve(__dirname, "..", "projects");
 const CHATS_FILE = path.join(app.getPath("userData"), "chats.json");
 const MAX_CHAT_STORE_BYTES = 10 * 1024 * 1024;
@@ -186,7 +184,6 @@ ipcMain.handle("dialog:openFiles", async () => {
   });
 });
 
-ipcMain.handle("auth:set-key", (_event, key) => { API_KEY = String(key || "").trim(); return Boolean(API_KEY); });
 function runVersionCommand(command, args = []) {
   return new Promise(resolve => execFile(command, args, { windowsHide: true, timeout: 2500, maxBuffer: 128 * 1024 }, (error, stdout, stderr) => {
     const output = (stdout || stderr || "").trim();
@@ -218,17 +215,9 @@ async function detectLocalEnvironment() {
 ipcMain.handle("environment:detect", () => detectLocalEnvironment());
 ipcMain.handle("app:status", () => ({
   apiUrl: PROVIDERS.google.baseUrl,\n  defaultProvider: "google",
-  keyConfigured: Boolean(API_KEY || Object.keys(providerKeys).some(id => id !== "meshy")),
-  routerKeyConfigured: Boolean(API_KEY || providerKeys.freellmapi),
+  keyConfigured: Boolean(Object.keys(providerKeys).some(id => id !== "meshy")),
   projectsRoot: PROJECTS_ROOT
 }));
-ipcMain.handle("models:list", async () => {
-  const key = providerKeys.freellmapi || API_KEY;
-  if (!key) throw new Error("Set a FreeLLMAPI key in Providers & API keys, or use the API KEY button for this session.");
-  const response = await fetch(API_URL + "/models", { headers: { Authorization: "Bearer " + key } });
-  if (!response.ok) throw new Error("Models request failed: HTTP " + response.status + " " + await response.text());
-  return (await response.json()).data || [];
-});
 ipcMain.handle("projects:list", async () => {
   const entries = await fs.readdir(PROJECTS_ROOT, { withFileTypes: true });
   return entries.filter(x => x.isDirectory()).map(x => x.name);
@@ -728,6 +717,8 @@ async function loadProviderStore() {
   try {
     if (!safeStorage.isEncryptionAvailable()) return;
     providerStore = JSON.parse(safeStorage.decryptString(await fs.readFile(PROVIDER_STORE)));
+    providerStore = providerStore.filter(item => item.id !== "freellmapi");
+    if (providerKeys.freellmapi) saveKey("freellmapi", "");
     // Migrate keys from the earlier combined provider store into the dedicated encrypted key store.
     let migrated = false;
     for (const item of providerStore) {
@@ -753,8 +744,8 @@ function getProviderConfig(id) {
   if (!template && !saved?.custom) throw new Error("Unknown provider: " + id);
   return {
     id, name: saved?.name || template?.name || id,
-    baseUrl: (saved?.baseUrl || (id === "freellmapi" ? API_URL : template?.baseUrl) || "").replace(/\/+$/, ""),
-    apiKey: providerKeys[id] || (id === "freellmapi" ? API_KEY : ""),
+    baseUrl: (saved?.baseUrl || template?.baseUrl || "").replace(/\/+$/, ""),
+    apiKey: providerKeys[id] || "",
     compatible: template ? template.compatible : true,
     models: saved?.models || template?.models || []
   };
@@ -790,7 +781,7 @@ ipcMain.handle("providers:save", async (_event, input) => {
   const models = Array.isArray(input.models) ? input.models.slice(0, 100).map(m => ({
     id: String(m.id || "").trim().slice(0, 180), name: String(m.name || m.id || "").trim().slice(0, 180)
   })).filter(m => m.id) : [];
-  if (!apiKey && !providerKeys[id] && !(id === "freellmapi" && API_KEY)) throw new Error("Enter an API key before saving.");
+  if (!apiKey && !providerKeys[id]) throw new Error("Enter an API key before saving.");
   if (apiKey) saveKey(id, apiKey);
   const record = { id, template: custom ? "custom" : id, custom, name, baseUrl, models };
   if (existing) providerStore = providerStore.map(x => x.id === id ? record : x); else providerStore.push(record);
@@ -798,7 +789,6 @@ ipcMain.handle("providers:save", async (_event, input) => {
   return { id, name };
 });
 ipcMain.handle("providers:delete", async (_event, id) => {
-  if (id === "freellmapi") throw new Error("The default FreeLLMAPI provider cannot be deleted.");
   providerStore = providerStore.filter(x => x.id !== id);
   saveKey(id, "");
   await persistProviderStore();
