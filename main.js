@@ -217,7 +217,7 @@ async function detectLocalEnvironment() {
 }
 ipcMain.handle("environment:detect", () => detectLocalEnvironment());
 ipcMain.handle("app:status", () => ({
-  apiUrl: API_URL,
+  apiUrl: PROVIDERS.google.baseUrl,\n  defaultProvider: "google",
   keyConfigured: Boolean(API_KEY || Object.keys(providerKeys).some(id => id !== "meshy")),
   routerKeyConfigured: Boolean(API_KEY || providerKeys.freellmapi),
   projectsRoot: PROJECTS_ROOT
@@ -537,7 +537,7 @@ ipcMain.handle("agents:install", async (_event, id) => {
 ipcMain.on("chat:send", async (event, payload = {}) => {
   const selectedModel = String(payload.selectedModel || "");
   const parsedSelection = selectedModel.includes(":") ? selectedModel.split(/:(.+)/) : [];
-  const providerId = payload.providerId || parsedSelection[0] || "freellmapi";
+  const providerId = payload.providerId || parsedSelection[0] || "google";
   const model = payload.model || parsedSelection[1] || "auto";
   const messages = payload.messages;
   const project = payload.project;
