@@ -45,3 +45,7 @@ This is a first authenticated prototype. Chat history is currently held in brows
 Configure Supabase Email auth and email confirmation before public release. Add CAPTCHA/abuse protection, durable per-user rate limits and usage quotas before inviting external users. The API currently limits request count and payload size, validates the Supabase access token, and keeps the model key server-side, but an in-memory serverless deployment is not a durable rate limiter.
 
 The web edition intentionally does not expose local filesystem, terminal, Python execution, desktop plugins, or Electron secure storage.
+
+## CI
+
+GitHub Actions builds this web directory on changes to the `web-edition` branch. The first build creates the dependency lockfile in the CI runner; a committed lockfile should be added before production deployment for fully reproducible installs.
