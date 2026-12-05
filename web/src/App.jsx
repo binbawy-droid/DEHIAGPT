@@ -94,7 +94,12 @@ export default function App() {
           Authorization: "Bearer " + data.session.access_token,
           "Content-Type": "application/json"
         },
-        body: JSON.stringify({ model_id: activeModelId, messages: nextMessages })
+        const selectedModel = models.find(model => model.id === activeModelId);
+        body: JSON.stringify({
+          model_id: selectedModel?.is_free ? selectedModel.model_id : activeModelId,
+          ...(selectedModel?.is_free ? { provider_id: selectedModel.provider_id } : {}),
+          messages: nextMessages
+        })
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error || ("Model request failed (" + response.status + ")"));
