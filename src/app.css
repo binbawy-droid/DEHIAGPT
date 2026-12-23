@@ -89,3 +89,7 @@
 .editor-actions{display:flex;gap:6px;flex-shrink:0}
 .editor-area textarea{font:12px/1.55 Consolas,"Courier New",monospace;tab-size:2}
 @media(max-width:760px){.explorer-toolbar button{flex:1}.editor-actions{gap:4px}.editor-actions button{padding:6px}}
+
+.quick-command-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:10px 0 14px;padding:10px;border:1px solid #343b49;border-radius:9px;background:#11151d}
+.quick-command-row span{width:100%;color:#9ca3af;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.quick-command-row button{font-size:11px;padding:6px 9px}
