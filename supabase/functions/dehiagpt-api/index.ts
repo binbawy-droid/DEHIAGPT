@@ -140,13 +140,13 @@ Deno.serve(async (req: Request) => {
       );
       const chats = await Promise.all(conversations.map(async (conversation: any) => {
         const rows = await db(
-          `messages?conversation_id=eq.${conversation.id}&user_id=eq.${user.id}&select=role,content,created_at&order=created_at.asc&limit=100`,
+          `messages?conversation_id=eq.${conversation.id}&user_id=eq.${user.id}&select=id,role,content,created_at&order=created_at.asc&limit=100`,
           "GET", undefined, schemaHeaders,
         );
         return {
           id: conversation.id,
           title: conversation.title || "New chat",
-          messages: rows.map((row: any) => ({ role: row.role, content: row.content || "" })),
+          messages: rows.map((row: any) => ({ id: row.id, role: row.role, content: row.content || "" })),
         };
       }));
       return json({ chats });
@@ -163,6 +163,7 @@ Deno.serve(async (req: Request) => {
           .filter((message: any) => ["system", "user", "assistant"].includes(message?.role))
           .slice(-100)
           .map((message: any) => ({
+            id: uuidPattern.test(String(message?.id ?? "")) ? String(message.id) : crypto.randomUUID(),
             role: message.role,
             content: String(message.content ?? "").slice(0, 100000),
           })),
@@ -184,17 +185,13 @@ Deno.serve(async (req: Request) => {
         await db("conversations?on_conflict=id", "POST", [{
           id: chat.id, user_id: user.id, title: chat.title, updated_at: new Date().toISOString(),
         }], { ...schemaHeaders, Prefer: "resolution=merge-duplicates,return=representation" });
-        await db(
-          `messages?conversation_id=eq.${chat.id}&user_id=eq.${user.id}`,
-          "DELETE", undefined, schemaHeaders,
-        );
         const messages = chat.messages.map((message: any) => ({
           conversation_id: chat.id,
           user_id: user.id,
           role: message.role,
           content: message.content,
         }));
-        if (messages.length) await db("messages", "POST", messages, schemaHeaders);
+        if (messages.length) await db("messages", "POST", messages, { ...schemaHeaders, Prefer: "resolution=ignore-duplicates,return=representation" });
         saved++;
       }
       return json({ saved });
