@@ -15,7 +15,7 @@ export const supabase = cloudConfigured ? createClient(url, key, {
 }) : null;
 
 export async function callDehiaApi(action, { method = "GET", body, query = {} } = {}) {
-  if (!supabase) throw new Error("Cloud services are not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.");
+  if (!supabase) throw new Error("Cloud services are not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY (or the legacy anon key).");
   const { data: { session }, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
   if (!session?.access_token) throw new Error("Sign in with Google to use DEHIAGPT cloud services.");
