@@ -269,7 +269,7 @@ function runGit(root, args, timeout = 15000) {
 }
 function projectRoot(project) {
   const name = String(project || "");
-  if (!/^[\\w .()-]{1,60}$/.test(name) || name === "." || name === "..") throw new Error("Invalid project name.");
+  if (!/^[\w .()-]{1,60}$/.test(name) || name === "." || name === "..") throw new Error("Invalid project name.");
   return safePath(PROJECTS_ROOT, name);
 }
 ipcMain.handle("git:inspect", async (_event, project) => {
@@ -285,7 +285,7 @@ ipcMain.handle("git:diff", async (_event, project) => {
   const root = projectRoot(project);
   const unstaged = await runGit(root, ["diff", "--no-ext-diff", "--", "."], 20000);
   const staged = await runGit(root, ["diff", "--cached", "--no-ext-diff", "--", "."], 20000);
-  return [staged ? "STAGED CHANGES\\n" + staged : "", unstaged ? "UNSTAGED CHANGES\\n" + unstaged : ""].filter(Boolean).join("\\n\\n").slice(0, 60000) || "No tracked changes.";
+  return [staged ? "STAGED CHANGES\n" + staged : "", unstaged ? "UNSTAGED CHANGES\n" + unstaged : ""].filter(Boolean).join("\n\n").slice(0, 60000) || "No tracked changes.";
 });
 ipcMain.handle("git:commit", async (_event, project, message) => {
   const root = projectRoot(project);
@@ -297,7 +297,7 @@ ipcMain.handle("git:commit", async (_event, project, message) => {
     type: "warning", buttons: ["Create commit", "Cancel"], defaultId: 1, cancelId: 1,
     title: "Approve Git commit",
     message: "Create a Git commit from the currently staged files?",
-    detail: "Project: " + project + "\\nMessage: " + cleanMessage + "\\n\\nOnly already-staged changes will be committed. Unstaged files will not be included."
+    detail: "Project: " + project + "\nMessage: " + cleanMessage + "\n\nOnly already-staged changes will be committed. Unstaged files will not be included."
   });
   if (answer.response !== 0) return { cancelled: true, output: "Commit cancelled." };
   const output = await runGit(root, ["commit", "-m", cleanMessage], 30000);
