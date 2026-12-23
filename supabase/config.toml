@@ -1,0 +1,6 @@
+project_id = "fygtqppgzloycrtesumr"
+
+# The function handles browser OPTIONS preflight itself and validates every
+# non-health request against Supabase Auth before using service-role access.
+[functions.dehiagpt-api]
+verify_jwt = false

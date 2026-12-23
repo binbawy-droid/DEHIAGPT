@@ -1,15 +1,19 @@
 name: DEHIAGPT build validation
 
 on:
+  workflow_dispatch:
   pull_request:
     branches:
       - web-pwa-foundation
       - feature/opencode-production-workspace
+      - feature/production-workspace-tools
+      - feature/google-auth-cloud-sync
   push:
     branches:
       - web-pwa-foundation
       - feature/opencode-production-workspace
       - feature/production-workspace-tools
+      - feature/google-auth-cloud-sync
 
 permissions:
   contents: read
@@ -23,7 +27,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
         run: npm install
       - name: Build web application
@@ -37,7 +40,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
         run: npm install
       - name: Build Windows installer
@@ -48,3 +50,14 @@ jobs:
           name: DEHIAGPT-Windows-Installer
           path: release/DEHIAGPT-*-Setup.exe
           if-no-files-found: error
+
+  edge-function-check:
+    name: Supabase Edge Function type check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check Edge Function and provider adapters
+        run: deno check --no-config --no-lock supabase/functions/dehiagpt-api/index.ts
