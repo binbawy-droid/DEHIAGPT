@@ -1,6 +1,7 @@
 name: DEHIAGPT build validation
 
 on:
+  workflow_dispatch:
   pull_request:
     branches:
       - web-pwa-foundation
