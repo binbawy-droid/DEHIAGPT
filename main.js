@@ -493,7 +493,8 @@ ipcMain.handle("studio:generate3d", async (event, input = {}) => {
 const CODING_AGENTS = {
   claude: { name: "Claude Code", command: "claude", install: "irm https://claude.ai/install.ps1 | iex", source: "https://code.claude.com/docs/en/setup" },
   codex: { name: "OpenAI Codex CLI", command: "codex", install: "npm install -g @openai/codex", source: "https://github.com/openai/codex" },
-  gemini: { name: "Gemini CLI", command: "gemini", install: "npm install -g @google/gemini-cli", source: "https://github.com/google-gemini/gemini-cli" }
+  gemini: { name: "Gemini CLI", command: "gemini", install: "npm install -g @google/gemini-cli", source: "https://github.com/google-gemini/gemini-cli" },
+  opencode: { name: "OpenCode CLI", command: "opencode", install: "npm install -g @opencode/cli", source: "https://opencode.ai/docs" }
 };
 ipcMain.handle("agents:status", async () => {
   const results = {};
