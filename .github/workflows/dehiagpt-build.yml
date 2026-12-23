@@ -1,0 +1,50 @@
+name: DEHIAGPT build validation
+
+on:
+  pull_request:
+    branches:
+      - web-pwa-foundation
+      - feature/opencode-production-workspace
+  push:
+    branches:
+      - web-pwa-foundation
+      - feature/opencode-production-workspace
+      - feature/production-workspace-tools
+
+permissions:
+  contents: read
+
+jobs:
+  web-build:
+    name: Web application build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Build web application
+        run: npm run build
+
+  windows-installer:
+    name: Windows Electron installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm install
+      - name: Build Windows installer
+        run: npm run dist
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DEHIAGPT-Windows-Installer
+          path: release/DEHIAGPT-*-Setup.exe
+          if-no-files-found: error
