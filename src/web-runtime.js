@@ -1,4 +1,4 @@
-import { callDehiaApi, cloudConfigured } from "./cloud.js";
+import { callDehiaApi, cloudConfigured, supabase } from "./cloud.js";
 
 if (typeof window !== "undefined" && !window.cyberspace) {
   const storage = {
@@ -31,7 +31,7 @@ if (typeof window !== "undefined" && !window.cyberspace) {
       if (!cloudConfigured) return storage.get("chats:guest", []);
       try {
         const result = await api("chats");
-        const { data: { session } } = await (await import("./cloud.js")).supabase.auth.getSession();
+        const { data: { session } } = await supabase.auth.getSession();
         if (session?.user?.id) storage.set("chats:" + session.user.id, result.chats || []);
         return result.chats || [];
       } catch {
@@ -41,7 +41,6 @@ if (typeof window !== "undefined" && !window.cyberspace) {
     },
     async saveChats(chats) {
       if (!cloudConfigured) { storage.set("chats:guest", chats); return true; }
-      const { supabase } = await import("./cloud.js");
       const { data: { session } } = await supabase.auth.getSession();
       if (!session?.user?.id) { storage.set("chats:guest", chats); return true; }
       storage.set("chats:" + session.user.id, chats);
