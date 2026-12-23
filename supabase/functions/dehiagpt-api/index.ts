@@ -2,6 +2,8 @@ import { getProviderDiscoveryConfig, normalizeProviderModels, getProviderChatCon
 
 const DEFAULT_ALLOWED_ORIGINS = [
   "https://dehiagpt.vercel.app",
+  "https://dehiagpt-binbawy-1078.vercel.app",
+  "https://dehiagpt-git-main-binbawy-1078.vercel.app",
   "https://binbawy-tech-ug.vercel.app",
   "http://localhost:5173",
   "http://127.0.0.1:5173",
@@ -80,10 +82,29 @@ function env(name: string): string {
   if (!value) throw new Error(`MISSING_${name}`);
   return value;
 }
+function defaultApiKey(jsonName: string, legacyName: string): string {
+  const raw = Deno.env.get(jsonName);
+  if (raw) {
+    try {
+      const keys = JSON.parse(raw);
+      const selected = keys?.default ?? Object.values(keys ?? {})[0];
+      if (typeof selected === "string" && selected) return selected;
+    } catch {
+      throw new Error(`INVALID_${jsonName}`);
+    }
+  }
+  return env(legacyName);
+}
+function serviceApiKey(): string {
+  return defaultApiKey("SUPABASE_SECRET_KEYS", "SUPABASE_SERVICE_ROLE_KEY");
+}
+function publishableApiKey(): string {
+  return defaultApiKey("SUPABASE_PUBLISHABLE_KEYS", "SUPABASE_ANON_KEY");
+}
 
 async function db(path: string, method = "GET", body?: unknown, extra: Record<string,string> = {}) {
   const base = env("SUPABASE_URL");
-  const key = env("SUPABASE_SERVICE_ROLE_KEY");
+  const key = serviceApiKey();
   const response = await fetch(`${base}/rest/v1/${path}`, {
     method,
     headers: {
@@ -104,7 +125,7 @@ async function getUser(req: Request) {
   const authorization = req.headers.get("Authorization") ?? "";
   if (!authorization.startsWith("Bearer ")) return null;
   const response = await fetch(`${env("SUPABASE_URL")}/auth/v1/user`, {
-    headers: { apikey: env("SUPABASE_ANON_KEY"), Authorization: authorization },
+    headers: { apikey: publishableApiKey(), Authorization: authorization },
   });
   if (!response.ok) return null;
   const user = await response.json();
