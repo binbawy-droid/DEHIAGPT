@@ -51,13 +51,13 @@ function App() {
   async function loadFiles(p=project, folder="."){try{setFiles(await window.cyberspace.listFiles(p,folder));}catch(e){setStatus(e.message);}}
   async function saveHistory(id=chatId,items=messages) {
     if(!id)return;
-    const next=[...latest.current.chats],entry={id,title:items.find(x=>x.role==="user")?.content?.slice(0,42)||"New chat",messages:items};
+    const next=[...latest.current.chats],entry={id,title:items.find(x=>x.role==="user")?.content?.slice(0,42)||"New chat",messages:items.map(message=>({...message,id:message.id||crypto.randomUUID()}))};
     const i=next.findIndex(x=>x.id===id);if(i>=0)next[i]=entry;else next.unshift(entry);
     const trimmed=next.slice(0,40);setChats(trimmed);try{await window.cyberspace.saveChats(trimmed);}catch(e){setStatus("Chat history save failed: "+e.message);}
   }
   useEffect(()=>{endRef.current?.scrollIntoView({behavior:"smooth"});},[messages]);
   useEffect(()=>{
-    window.cyberspace.onChunk(chunk=>setMessages(old=>{const a=[...old],last=a[a.length-1];if(last?.role==="assistant"&&last.streaming)a[a.length-1]={...last,content:last.content+chunk};else a.push({role:"assistant",content:chunk,streaming:true});return a;}));
+    window.cyberspace.onChunk(chunk=>setMessages(old=>{const a=[...old],last=a[a.length-1];if(last?.role==="assistant"&&last.streaming)a[a.length-1]={...last,content:last.content+chunk};else a.push({id:crypto.randomUUID(),role:"assistant",content:chunk,streaming:true});return a;}));
     window.cyberspace.onInfo(info=>{setRoute("Routed via: "+(info?.routedVia||"router"));setConnected(true);});
     window.cyberspace.onPluginStart(info=>{setPluginState(info);setPluginActivity("Running "+info.name+"…");});
     window.cyberspace.onPluginEnd(info=>{setPluginState(null);setPluginActivity(info.name+" completed");});
@@ -127,8 +127,10 @@ function App() {
       if(error){setAuthMessage(error.message);return;}
       applySession(data.session);
     }).catch(error=>setAuthMessage(error.message));
-    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
-      Promise.resolve().then(()=>applySession(session));
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((event,session)=>{
+      if(event==="SIGNED_IN")Promise.resolve().then(()=>applySession(session));
+      else if(event==="SIGNED_OUT")Promise.resolve().then(()=>applySession(null));
+      else if(session?.user)setAuthUser(session.user);
     });
     return ()=>{active=false;subscription.unsubscribe();};
   },[]);
@@ -175,7 +177,7 @@ function App() {
     }catch(e){setStatus("PDF selection failed: "+e.message);}
     finally{setPdfBusy(false);}
   }
-  function send(){const text=prompt.trim();if((!text&&!attachments.some(x=>x.content))||busy)return;if(!model){setStatus("Add a provider key and select a model.");return;}const [providerId,...rest]=model.split(":");const id=chatId||crypto.randomUUID();setChatId(id);const fileContext=attachments.filter(x=>typeof x.content==="string").map(x=>"ATTACHED FILE: "+x.name+"\\n"+x.content).join("\\n\\n");const errors=attachments.filter(x=>x.error).map(x=>x.name+": "+x.error);const fullText=[text,fileContext,errors.length?"Files not attached: "+errors.join("; "):""].filter(Boolean).join("\\n\\n");const next=[...messages,{role:"user",content:fullText}];setMessages(next);setPrompt("");setAttachments([]);setBusy(true);setStatus("Generating…");window.cyberspace.sendChat({providerId,model:rest.join(":")||"auto",messages:next,project,enabledPlugins});}
+  function send(){const text=prompt.trim();if((!text&&!attachments.some(x=>x.content))||busy)return;if(!model){setStatus("Add a provider key and select a model.");return;}const [providerId,...rest]=model.split(":");const id=chatId||crypto.randomUUID();setChatId(id);const fileContext=attachments.filter(x=>typeof x.content==="string").map(x=>"ATTACHED FILE: "+x.name+"\\n"+x.content).join("\\n\\n");const errors=attachments.filter(x=>x.error).map(x=>x.name+": "+x.error);const fullText=[text,fileContext,errors.length?"Files not attached: "+errors.join("; "):""].filter(Boolean).join("\\n\\n");const next=[...messages,{id:crypto.randomUUID(),role:"user",content:fullText}];setMessages(next);setPrompt("");setAttachments([]);setBusy(true);setStatus("Generating…");window.cyberspace.sendChat({providerId,model:rest.join(":")||"auto",messages:next,project,enabledPlugins});}
   async function newChat(){if(chatId&&messages.length)await saveHistory();setChatId(crypto.randomUUID());setMessages([]);setStatus("New chat");}
   async function createProject(){const name=window.prompt("New project folder name:");if(!name)return;try{const p=await window.cyberspace.createProject(name);setProjects(await window.cyberspace.listProjects());setProject(p);setFolderPath(".");setFile("");setFileText("");await loadFiles(p,".");setStatus("Created "+p);}catch(e){setStatus(e.message);}}
   async function openFile(path){try{setFileText(await window.cyberspace.readFile(project,path));setFile(path);setStatus("Opened "+path);}catch(e){setStatus(e.message);}}
