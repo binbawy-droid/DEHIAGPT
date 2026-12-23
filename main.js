@@ -28,6 +28,30 @@ function safePath(root, relativePath = ".") {
   if (target !== root && !target.startsWith(root + path.sep)) throw new Error("Blocked: path escapes the active project.");
   return target;
 }
+
+async function safeWorkspacePath(project, relativePath = ".", allowMissing = false) {
+  const root = safePath(PROJECTS_ROOT, project);
+  const rootReal = await fs.realpath(root);
+  const target = safePath(root, relativePath);
+  try {
+    const resolved = await fs.realpath(target);
+    if (resolved !== rootReal && !resolved.startsWith(rootReal + path.sep)) throw new Error("Blocked: symbolic link escapes the active project.");
+    return target;
+  } catch (error) {
+    if (!allowMissing || error.code !== "ENOENT") throw error;
+    let ancestor = path.dirname(target);
+    let parentReal;
+    while (true) {
+      try { parentReal = await fs.realpath(ancestor); break; }
+      catch (parentError) {
+        if (parentError.code !== "ENOENT" || ancestor === root) throw parentError;
+        ancestor = path.dirname(ancestor);
+      }
+    }
+    if (parentReal !== rootReal && !parentReal.startsWith(rootReal + path.sep)) throw new Error("Blocked: parent path escapes the active project.");
+    return target;
+  }
+}
 async function ensureRoots() {
   await fs.mkdir(PROJECTS_ROOT, { recursive: true });
   await fs.mkdir(path.join(PROJECTS_ROOT, "NewProject"), { recursive: true });
@@ -231,19 +255,19 @@ ipcMain.handle("projects:create", async (_event, name) => {
 });
 ipcMain.handle("files:list", async (_event, project, relative = ".") => {
   const root = safePath(PROJECTS_ROOT, project);
-  const dir = safePath(root, relative);
+  const dir = await safeWorkspacePath(project, relative);
   const entries = await fs.readdir(dir, { withFileTypes: true });
   return entries.filter(x => !["node_modules", ".git", "__pycache__"].includes(x.name))
     .map(x => ({ name: x.name, path: path.relative(root, path.join(dir, x.name)).replace(/\\/g, "/"), type: x.isDirectory() ? "directory" : "file" }))
     .sort((a,b) => a.type === b.type ? a.name.localeCompare(b.name) : (a.type === "directory" ? -1 : 1));
 });
 ipcMain.handle("files:read", async (_event, project, relative) => {
-  const root = safePath(PROJECTS_ROOT, project);
-  return fs.readFile(safePath(root, relative), "utf8");
+  const target = await safeWorkspacePath(project, relative);
+  return fs.readFile(target, "utf8");
 });
 ipcMain.handle("files:write", async (_event, project, relative, content) => {
   const root = safePath(PROJECTS_ROOT, project);
-  const target = safePath(root, relative);
+  const target = await safeWorkspacePath(project, relative, true);
   await fs.mkdir(path.dirname(target), { recursive: true });
   try {
     const previous = await fs.readFile(target);
@@ -252,6 +276,37 @@ ipcMain.handle("files:write", async (_event, project, relative, content) => {
   await fs.writeFile(target, String(content), "utf8");
   return "Saved " + relative;
 });
+
+ipcMain.handle("files:create", async (_event, project, folder, name, kind) => {
+  const root = safePath(PROJECTS_ROOT, project);
+  const cleanName = String(name || "").trim();
+  if (!/^[\w .()-]{1,100}$/.test(cleanName) || cleanName === "." || cleanName === "..") throw new Error("Use a simple file or folder name.");
+  const target = await safeWorkspacePath(project, path.join(folder || ".", cleanName), true);
+  if (kind === "directory") {
+    await fs.mkdir(target);
+    return { path: path.relative(root, target).replace(/\\/g, "/"), type: "directory" };
+  }
+  if (kind !== "file") throw new Error("Unsupported workspace item type.");
+  const handle = await fs.open(target, "wx");
+  await handle.close();
+  return { path: path.relative(root, target).replace(/\\/g, "/"), type: "file" };
+});
+ipcMain.handle("files:delete", async (_event, project, relative) => {
+  const root = safePath(PROJECTS_ROOT, project);
+  if (!relative || relative === "." || relative === "..") throw new Error("Select a file inside the project.");
+  const target = await safeWorkspacePath(project, relative);
+  const stat = await fs.lstat(target);
+  if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Only regular files can be deleted from this panel. Folders and links are protected.");
+  const answer = await dialog.showMessageBox(mainWindow, {
+    type: "warning", buttons: ["Delete file", "Cancel"], defaultId: 1, cancelId: 1,
+    title: "Confirm file deletion", message: "Permanently delete this project file?",
+    detail: "File: " + relative + "\nThis action cannot be undone."
+  });
+  if (answer.response !== 0) return { cancelled: true };
+  await fs.unlink(target);
+  return { deleted: true, path: relative };
+});
+
 
 function runGit(root, args, timeout = 15000) {
   return new Promise((resolve, reject) => {

@@ -63,3 +63,14 @@ OpenCode's official CLI package is installed with `npm install -g @opencode/cli`
 
 Official documentation: https://opencode.ai/docs
 
+
+
+## Production workspace tools
+
+The desktop workspace includes a nested project explorer, a lightweight text editor, file creation, and approval-gated file deletion. Existing files are backed up when saved. The explorer hides dependency and Git internals by default.
+
+The Git panel provides repository status, staged and unstaged diff review, recent commits, and native-confirmation commits of files already staged by the user. It does not automatically stage changes.
+
+The Bot Runner includes quick presets for build, test, lint, Git status, and Python test commands. Selecting a preset only fills the command field; execution still requires the user to start the process and approve the Windows confirmation dialog. Commands run with the current Windows account permissions.
+
+Project file access validates paths against the selected workspace and checks resolved paths to prevent symbolic-link traversal outside the project. Folder deletion is not exposed in the UI; only regular files can be deleted, after native confirmation.

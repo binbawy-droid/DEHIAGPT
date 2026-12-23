@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld("cyberspace", {
   listFiles: (project, folder) => ipcRenderer.invoke("files:list", project, folder),
   readFile: (project, file) => ipcRenderer.invoke("files:read", project, file),
   writeFile: (project, file, content) => ipcRenderer.invoke("files:write", project, file, content),
+  createWorkspaceItem: (project, folder, name, kind) => ipcRenderer.invoke("files:create", project, folder, name, kind),
+  deleteWorkspaceFile: (project, file) => ipcRenderer.invoke("files:delete", project, file),
   inspectGit: project => ipcRenderer.invoke("git:inspect", project),
   readGitDiff: project => ipcRenderer.invoke("git:diff", project),
   commitGit: (project, message) => ipcRenderer.invoke("git:commit", project, message),
