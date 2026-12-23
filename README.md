@@ -49,3 +49,17 @@ Project files, chat history, provider configuration, and research memory are sto
 ## License
 
 Copyright (c) BINBAWY TECH UG. All rights reserved. No license to redistribute or commercially reuse this source is granted. Contact the owner for licensing terms.
+
+## Coding agents
+
+The Coding agents panel can detect and offer an approval-gated installation for:
+
+- Claude Code
+- OpenAI Codex CLI
+- Gemini CLI
+- OpenCode CLI (open source)
+
+OpenCode's official CLI package is installed with `npm install -g @opencode/cli`. After installation, run `opencode` in a project and connect a supported model provider from its own interface. OpenCode is a separate tool; it is not bundled into DEHIAGPT and may require its own provider credentials or usage charges. Review its permissions before allowing it to edit files or run commands.
+
+Official documentation: https://opencode.ai/docs
+
