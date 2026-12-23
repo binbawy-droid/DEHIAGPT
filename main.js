@@ -253,6 +253,57 @@ ipcMain.handle("files:write", async (_event, project, relative, content) => {
   return "Saved " + relative;
 });
 
+function runGit(root, args, timeout = 15000) {
+  return new Promise((resolve, reject) => {
+    execFile("git", args, { cwd: root, windowsHide: true, timeout, maxBuffer: 1024 * 1024, encoding: "utf8" }, (error, stdout, stderr) => {
+      const output = String(stdout || "");
+      const detail = String(stderr || "");
+      if (error) {
+        const message = (detail || output || error.message).trim().slice(0, 1600);
+        reject(new Error(message));
+        return;
+      }
+      resolve(output.trim());
+    });
+  });
+}
+function projectRoot(project) {
+  const name = String(project || "");
+  if (!/^[\\w .()-]{1,60}$/.test(name) || name === "." || name === "..") throw new Error("Invalid project name.");
+  return safePath(PROJECTS_ROOT, name);
+}
+ipcMain.handle("git:inspect", async (_event, project) => {
+  const root = projectRoot(project);
+  const status = await runGit(root, ["status", "--short", "--branch"]);
+  const branch = await runGit(root, ["branch", "--show-current"]);
+  const diff = await runGit(root, ["diff", "--stat"]);
+  const staged = await runGit(root, ["diff", "--cached", "--stat"]);
+  const log = await runGit(root, ["log", "-5", "--oneline"]);
+  return { status, branch, diff, staged, log };
+});
+ipcMain.handle("git:diff", async (_event, project) => {
+  const root = projectRoot(project);
+  const unstaged = await runGit(root, ["diff", "--no-ext-diff", "--", "."], 20000);
+  const staged = await runGit(root, ["diff", "--cached", "--no-ext-diff", "--", "."], 20000);
+  return [staged ? "STAGED CHANGES\\n" + staged : "", unstaged ? "UNSTAGED CHANGES\\n" + unstaged : ""].filter(Boolean).join("\\n\\n").slice(0, 60000) || "No tracked changes.";
+});
+ipcMain.handle("git:commit", async (_event, project, message) => {
+  const root = projectRoot(project);
+  const cleanMessage = String(message || "").trim();
+  if (!cleanMessage || cleanMessage.length > 160) throw new Error("Commit message must be 1–160 characters.");
+  const staged = await runGit(root, ["diff", "--cached", "--name-only"]);
+  if (!staged) throw new Error("Nothing is staged. Stage files in your Git client or terminal first; DEHIAGPT will not stage every project file automatically.");
+  const answer = await dialog.showMessageBox(mainWindow, {
+    type: "warning", buttons: ["Create commit", "Cancel"], defaultId: 1, cancelId: 1,
+    title: "Approve Git commit",
+    message: "Create a Git commit from the currently staged files?",
+    detail: "Project: " + project + "\\nMessage: " + cleanMessage + "\\n\\nOnly already-staged changes will be committed. Unstaged files will not be included."
+  });
+  if (answer.response !== 0) return { cancelled: true, output: "Commit cancelled." };
+  const output = await runGit(root, ["commit", "-m", cleanMessage], 30000);
+  return { success: true, output };
+});
+
 async function runPythonWithApproval(code) {
   if (typeof code !== "string" || !code.trim() || code.length > 100000) throw new Error("Python code must contain 1–100,000 characters.");
   const answer = await dialog.showMessageBox(mainWindow, {
