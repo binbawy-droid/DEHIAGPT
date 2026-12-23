@@ -76,8 +76,9 @@ if (typeof window !== "undefined" && !window.cyberspace) {
       return { id: provider.provider_id, name: provider.display_name, models: saved };
     },
     async saveKey(providerId, apiKey) {
-      const templates = { google: ["Google AI (Gemini)", "https://generativelanguage.googleapis.com/v1beta/openai"] };
-      const [name, baseUrl] = templates[providerId] || [providerId, "https://api.openai.com/v1"];
+      if (providerId !== "google") throw new Error("Browser cloud key storage currently supports model providers only. Plugin keys remain in the Windows desktop secure store.");
+      const name = "Google AI (Gemini)";
+      const baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
       return this.saveProvider({ id: providerId, name, baseUrl, apiKey });
     },
     async testProvider(providerId) {
