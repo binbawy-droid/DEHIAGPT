@@ -1,4 +1,4 @@
-import { callDehiaApi, cloudConfigured, supabase } from "./cloud.js";
+import { callDehiaApi, checkDehiaVault, cloudConfigured, supabase } from "./cloud.js";
 
 if (typeof window !== "undefined" && !window.cyberspace) {
   const storage = {
@@ -14,8 +14,14 @@ if (typeof window !== "undefined" && !window.cyberspace) {
   const runtime = {
     async status() {
       let configured = false;
-      if (cloudConfigured) { try { configured = (await getProviderRows()).length > 0; } catch {} }
-      return { apiUrl: "Supabase cloud gateway", keyConfigured: configured, cloudConfigured };
+      if (cloudConfigured && supabase) {
+        try {
+          const { data: { session } } = await supabase.auth.getSession();
+          if (session?.user?.id) configured = (await getProviderRows()).length > 0;
+        } catch {}
+      }
+      const vault = await checkDehiaVault();
+      return { apiUrl: "Supabase cloud gateway", keyConfigured: configured, cloudConfigured, vaultConfigured: vault.vaultConfigured, vaultReason: vault.reason };
     },
     async listProjects() { return ["Cloud workspace"]; },
     async createProject(name) { return String(name || "Cloud workspace").trim().slice(0, 60) || "Cloud workspace"; },
