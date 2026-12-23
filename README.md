@@ -104,7 +104,18 @@ Google OAuth cannot complete until the project owner supplies and configures a v
 
 Set `DEHIAGPT_VAULT_MASTER_KEY` as a Supabase Edge Function secret. It must be exactly 32 cryptographically random bytes, represented as 64 hexadecimal characters. Keep the key outside the repository, Vercel frontend variables, and client code. Losing this key makes previously encrypted provider keys unrecoverable; rotate only with a planned re-encryption migration.
 
-The Edge Function also uses Supabase's built-in `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` environment variables. The service-role key must remain server-side.
+The Edge Function uses Supabase's built-in `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEYS`, and `SUPABASE_SECRET_KEYS` environment variables, with legacy `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` fallbacks. The secret/service-role key must remain server-side.
+Generate a vault key locally in Windows PowerShell (do not paste it into chat or commit it):
+
+```powershell
+$bytes = New-Object byte[] 32
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$vaultKey = [BitConverter]::ToString($bytes).Replace('-', '')
+$vaultKey
+```
+
+Open [Supabase Edge Function Secrets](https://supabase.com/dashboard/project/fygtqppgzloycrtesumr/functions/secrets), add the key name `DEHIAGPT_VAULT_MASTER_KEY`, paste the generated value, and save. Supabase makes new secrets available to deployed functions without another deployment. Keep a secure offline backup of this key: existing encrypted provider credentials cannot be decrypted if it is lost.
 
 ### Cloud sync boundaries
 
