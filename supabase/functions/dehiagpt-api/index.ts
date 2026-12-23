@@ -1,14 +1,39 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { getProviderDiscoveryConfig, normalizeProviderModels, getProviderChatConfig, normalizeCohereChat } from "./adapters.mjs";
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
-  "Content-Type": "application/json",
-};
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://dehiagpt.vercel.app",
+  "https://binbawy-tech-ug.vercel.app",
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+];
+function corsHeaders(req: Request): Record<string, string> {
+  const configured = (Deno.env.get("DEHIAGPT_ALLOWED_ORIGINS") ?? "")
+    .split(",").map((value) => value.trim()).filter(Boolean);
+  const allowed = new Set([...DEFAULT_ALLOWED_ORIGINS, ...configured]);
+  const origin = req.headers.get("Origin") ?? "";
+  return {
+    ...(allowed.has(origin) ? { "Access-Control-Allow-Origin": origin } : {}),
+    "Vary": "Origin",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
+    "Access-Control-Max-Age": "600",
+    "Content-Type": "application/json",
+  };
+}
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: cors });
+const ANTHROPIC_VERSION = "2023-06-01";
+function providerHeaders(providerId: string, apiKey: string): Record<string, string> {
+  return providerId === "anthropic"
+    ? { "x-api-key": apiKey, "anthropic-version": ANTHROPIC_VERSION, "Content-Type": "application/json" }
+    : { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" };
+}
+function anthropicMessages(messages: any[]) {
+  const system = messages.filter((m) => m?.role === "system").map((m) => String(m.content ?? "")).join("\n");
+  const converted = messages.filter((m) => m?.role === "user" || m?.role === "assistant")
+    .map((m) => ({ role: m.role, content: String(m.content ?? "") }));
+  return { system, messages: converted };
+}
 
 function bytesFromSecret(raw: string): Uint8Array {
   const value = raw.trim();
@@ -88,13 +113,94 @@ async function getUser(req: Request) {
 }
 
 Deno.serve(async (req: Request) => {
+  const cors = corsHeaders(req);
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: cors });
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const url = new URL(req.url);
+  if (req.method === "GET" && url.searchParams.get("action") === "health") {
+    try {
+      await vaultKey();
+      return json({ status: "ok", vaultConfigured: true });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      return json({ status: "degraded", vaultConfigured: false, reason: message === "VAULT_NOT_CONFIGURED" ? "missing" : "invalid" }, 503);
+    }
+  }
   try {
     const user = await getUser(req);
     if (!user) return json({ error: "Authentication required" }, 401);
-    const url = new URL(req.url);
     const action = url.searchParams.get("action") ?? "";
     const schemaHeaders = { "Accept-Profile": "dehiagpt", "Content-Profile": "dehiagpt" };
+
+    if (req.method === "GET" && action === "chats") {
+      const conversations = await db(
+        `conversations?user_id=eq.${user.id}&select=id,title,created_at,updated_at&order=updated_at.desc&limit=40`,
+        "GET", undefined, schemaHeaders,
+      );
+      const chats = await Promise.all(conversations.map(async (conversation: any) => {
+        const rows = await db(
+          `messages?conversation_id=eq.${conversation.id}&user_id=eq.${user.id}&select=role,content,created_at&order=created_at.asc&limit=100`,
+          "GET", undefined, schemaHeaders,
+        );
+        return {
+          id: conversation.id,
+          title: conversation.title || "New chat",
+          messages: rows.map((row: any) => ({ role: row.role, content: row.content || "" })),
+        };
+      }));
+      return json({ chats });
+    }
+
+    if (req.method === "POST" && action === "chats") {
+      const input = await req.json();
+      const chats = Array.isArray(input?.chats) ? input.chats.slice(0, 40) : [];
+      const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      let totalBytes = 0;
+      let saved = 0;
+      for (const chat of chats) {
+        const id = String(chat?.id ?? "");
+        if (!uuidPattern.test(id)) continue;
+        const existing = await db(
+          `conversations?id=eq.${id}&select=id,user_id`,
+          "GET", undefined, schemaHeaders,
+        );
+        if (existing.length && existing[0].user_id !== user.id) {
+          return json({ error: "Conversation ownership conflict." }, 403);
+        }
+        const title = String(chat?.title ?? "New chat").trim().slice(0, 100) || "New chat";
+        await db("conversations?on_conflict=id", "POST", [{
+          id, user_id: user.id, title, updated_at: new Date().toISOString(),
+        }], { ...schemaHeaders, Prefer: "resolution=merge-duplicates,return=representation" });
+        await db(
+          `messages?conversation_id=eq.${id}&user_id=eq.${user.id}`,
+          "DELETE", undefined, schemaHeaders,
+        );
+        const messages = (Array.isArray(chat?.messages) ? chat.messages : [])
+          .filter((message: any) => ["system", "user", "assistant"].includes(message?.role))
+          .slice(-100)
+          .map((message: any) => ({
+            conversation_id: id,
+            user_id: user.id,
+            role: message.role,
+            content: String(message.content ?? "").slice(0, 100000),
+          }));
+        for (const message of messages) totalBytes += new TextEncoder().encode(message.content).length;
+        if (totalBytes > 3 * 1024 * 1024) return json({ error: "Chat sync payload exceeds the 3 MB limit." }, 413);
+        if (messages.length) await db("messages", "POST", messages, schemaHeaders);
+        saved++;
+      }
+      return json({ saved });
+    }
+
+    if (req.method === "DELETE" && action === "chats") {
+      const id = url.searchParams.get("id") ?? "";
+      if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "A valid conversation ID is required." }, 400);
+      await db(`messages?conversation_id=eq.${id}&user_id=eq.${user.id}`, "DELETE", undefined, schemaHeaders);
+      await db(`conversations?id=eq.${id}&user_id=eq.${user.id}`, "DELETE", undefined, schemaHeaders);
+      return json({ deleted: true });
+    }
+
 
     if (req.method === "GET" && action === "providers") {
       const rows = await db(`provider_keys?user_id=eq.${user.id}&select=id,provider_id,display_name,base_url,status,created_at,updated_at&order=created_at.desc`, "GET", undefined, schemaHeaders);
@@ -135,7 +241,7 @@ Deno.serve(async (req: Request) => {
       const providerKeyId = url.searchParams.get("provider_key_id");
       if (!providerKeyId) return json({ error: "Provider id required" }, 400);
       const providers = await db(
-        `provider_keys?id=eq.${encodeURIComponent(providerKeyId)}&user_id=eq.${user.id}&select=id,base_url,encrypted_secret,status`,
+        `provider_keys?id=eq.${encodeURIComponent(providerKeyId)}&user_id=eq.${user.id}&select=id,provider_id,base_url,encrypted_secret,status`,
         "GET", undefined, schemaHeaders,
       );
       if (!providers.length || providers[0].status !== "active") {
@@ -145,9 +251,13 @@ Deno.serve(async (req: Request) => {
       const baseUrl = rawBaseUrl.endsWith("/") ? rawBaseUrl.slice(0, -1) : rawBaseUrl;
       if (!baseUrl.toLowerCase().startsWith("https://")) return json({ error: "Provider URL must use HTTPS" }, 400);
       const apiKey = await decryptSecret(providers[0].encrypted_secret);
-      const upstream = await fetch(`${baseUrl}/models`, {
+      const providerId = String(providers[0].provider_id ?? "");
+      let discovery;
+      try { discovery = getProviderDiscoveryConfig(providerId, baseUrl, apiKey); }
+      catch (error) { return json({ error: error instanceof Error ? error.message : "Invalid provider configuration" }, 400); }
+      const upstream = await fetch(discovery.url, {
         method: "GET",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        headers: discovery.headers,
       });
       const raw = await upstream.text();
       let payload: any = {};
@@ -155,11 +265,7 @@ Deno.serve(async (req: Request) => {
       if (!upstream.ok) {
         return json({ error: payload?.error?.message || payload?.message || `Provider model discovery failed (${upstream.status})` }, upstream.status);
       }
-      const source = Array.isArray(payload?.data) ? payload.data : Array.isArray(payload?.models) ? payload.models : [];
-      const discovered = source.map((item: any) => {
-        const id = String(item?.id ?? item?.name ?? "").trim();
-        return id ? { model_id: id, display_name: String(item?.name ?? id), owned_by: item?.owned_by ?? null } : null;
-      }).filter(Boolean);
+      const discovered = normalizeProviderModels(providerId, payload);
       return json({ models: discovered, count: discovered.length });
     }
 
@@ -188,16 +294,60 @@ Deno.serve(async (req: Request) => {
       const modelId = String(input.model_id ?? "");
       const messages = Array.isArray(input.messages) ? input.messages.slice(-40) : [];
       if (!modelId || !messages.length) return json({ error: "Model and messages are required" }, 400);
-      const models = await db(`models?id=eq.${encodeURIComponent(modelId)}&user_id=eq.${user.id}&select=id,model_id,base_url,provider_key_id`, "GET", undefined, schemaHeaders);
+      const models = await db(`models?id=eq.${encodeURIComponent(modelId)}&user_id=eq.${user.id}&select=id,model_id,base_url,provider_key_id,provider_id`, "GET", undefined, schemaHeaders);
       if (!models.length || !models[0].provider_key_id) return json({ error: "Model not found" }, 404);
-      const providers = await db(`provider_keys?id=eq.${encodeURIComponent(models[0].provider_key_id)}&user_id=eq.${user.id}&select=encrypted_secret,base_url,status`, "GET", undefined, schemaHeaders);
+      const providers = await db(`provider_keys?id=eq.${encodeURIComponent(models[0].provider_key_id)}&user_id=eq.${user.id}&select=encrypted_secret,base_url,status,provider_id`, "GET", undefined, schemaHeaders);
       if (!providers.length || providers[0].status !== "active") return json({ error: "Provider key unavailable" }, 400);
       const apiKey = await decryptSecret(providers[0].encrypted_secret);
       const baseUrl = String(providers[0].base_url ?? models[0].base_url ?? "").replace(/\/$/, "");
       if (!/^https:\/\//i.test(baseUrl)) return json({ error: "Provider URL must use HTTPS" }, 400);
+      const providerId = String(providers[0].provider_id ?? models[0].provider_id ?? "");
+      if (providerId === "anthropic") {
+        const converted = anthropicMessages(messages);
+        const upstream = await fetch(`${baseUrl}/messages`, {
+          method: "POST",
+          headers: providerHeaders(providerId, apiKey),
+          body: JSON.stringify({
+            model: models[0].model_id,
+            max_tokens: 2048,
+            ...(converted.system ? { system: converted.system } : {}),
+            messages: converted.messages,
+          }),
+        });
+        const raw = await upstream.text();
+        let payload: any = {};
+        try { payload = JSON.parse(raw); } catch { /* preserve provider error status */ }
+        if (!upstream.ok) {
+          return json({ error: payload?.error?.message || payload?.message || `Anthropic request failed (${upstream.status})` }, upstream.status);
+        }
+        const content = Array.isArray(payload?.content) ? payload.content
+          .filter((block: any) => block?.type === "text").map((block: any) => block.text).join("\n") : "";
+        return json({ choices: [{ message: { role: "assistant", content } }], provider: "anthropic", model: payload?.model ?? models[0].model_id });
+      }
+      if (providerId === "cohere" || providerId === "cloudflare") {
+        let request;
+        try { request = getProviderChatConfig(providerId, baseUrl, apiKey, models[0].model_id, messages); }
+        catch (error) { return json({ error: error instanceof Error ? error.message : "Invalid provider configuration" }, 400); }
+        const upstream = await fetch(request.url, {
+          method: "POST",
+          headers: request.headers,
+          body: JSON.stringify(request.body),
+        });
+        const raw = await upstream.text();
+        let payload: any = {};
+        try { payload = JSON.parse(raw); } catch { /* provider error response */ }
+        if (!upstream.ok) {
+          return json({ error: payload?.message || payload?.error?.message || payload?.errors?.[0]?.message || `${providerId} request failed (${upstream.status})` }, upstream.status);
+        }
+        if (providerId === "cohere") return json(normalizeCohereChat(payload, models[0].model_id));
+        return new Response(raw, {
+          status: upstream.status,
+          headers: { ...cors, "Content-Type": upstream.headers.get("Content-Type") ?? "application/json" },
+        });
+      }
       const upstream = await fetch(`${baseUrl}/chat/completions`, {
         method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
+        headers: providerHeaders(providerId, apiKey),
         body: JSON.stringify({ model: models[0].model_id, messages, stream: false }),
       });
       const payload = await upstream.text();
