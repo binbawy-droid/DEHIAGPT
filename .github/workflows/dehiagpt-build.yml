@@ -5,6 +5,8 @@ on:
     branches:
       - web-pwa-foundation
       - feature/opencode-production-workspace
+      - feature/production-workspace-tools
+      - feature/google-auth-cloud-sync
   push:
     branches:
       - web-pwa-foundation
@@ -23,7 +25,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
       - name: Install dependencies
         run: npm install
       - name: Build web application
