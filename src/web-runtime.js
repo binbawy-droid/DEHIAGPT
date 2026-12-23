@@ -28,12 +28,24 @@ if (typeof window !== "undefined" && !window.cyberspace) {
     async readGitDiff() { throw new Error("Git controls require the DEHIAGPT Windows desktop app."); },
     async commitGit() { throw new Error("Git controls require the DEHIAGPT Windows desktop app."); },
     async loadChats() {
-      try { const result = await api("chats"); storage.set("chats", result.chats || []); return result.chats || []; }
-      catch { return storage.get("chats", []); }
+      if (!cloudConfigured) return storage.get("chats:guest", []);
+      try {
+        const result = await api("chats");
+        const { data: { session } } = await (await import("./cloud.js")).supabase.auth.getSession();
+        if (session?.user?.id) storage.set("chats:" + session.user.id, result.chats || []);
+        return result.chats || [];
+      } catch {
+        const { data: { session } } = await (await import("./cloud.js")).supabase.auth.getSession();
+        return session?.user?.id ? storage.get("chats:" + session.user.id, []) : [];
+      }
     },
     async saveChats(chats) {
-      storage.set("chats", chats);
-      if (cloudConfigured) await api("chats", { method: "POST", body: { chats } });
+      if (!cloudConfigured) { storage.set("chats:guest", chats); return true; }
+      const { supabase } = await import("./cloud.js");
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session?.user?.id) { storage.set("chats:guest", chats); return true; }
+      storage.set("chats:" + session.user.id, chats);
+      await api("chats", { method: "POST", body: { chats } });
       return true;
     },
     async listProviders() {
