@@ -80,7 +80,7 @@ function App() {
         if (active) window.cyberspace.listFiles(active, ".").then(setFiles).catch(() => {});
         refreshProviders().catch(error => setStatus("Provider check failed: " + error.message));
         window.cyberspace.detectEnvironment().then(env => {
-          const found = [env.python, env.ollama, env.agents?.claude, env.agents?.codex, env.agents?.gemini].filter(Boolean);
+          const found = [env.python, env.ollama, env.agents?.claude, env.agents?.codex, env.agents?.gemini, env.agents?.opencode].filter(Boolean);
           if (found.length) setStatus(old => old.startsWith("Ready") ? "Ready · Existing tools detected: " + found.join(" · ") : old);
         }).catch(() => {});
       } catch (e) {
