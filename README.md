@@ -85,7 +85,7 @@ The hosted browser app uses Supabase Auth with Google OAuth and PKCE. After sign
 Set these for Production, Preview and Development as appropriate:
 
 - `VITE_SUPABASE_URL=https://fygtqppgzloycrtesumr.supabase.co`
-- `VITE_SUPABASE_ANON_KEY=<Supabase publishable key or legacy anon key>`
+- `VITE_SUPABASE_PUBLISHABLE_KEY=<Supabase publishable key>` (or `VITE_SUPABASE_ANON_KEY` for a legacy anon key)
 
 These are public client configuration values. Never place the Supabase service-role key or vault master key in Vite or any `VITE_*` variable.
 
