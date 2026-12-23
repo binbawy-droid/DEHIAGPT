@@ -103,3 +103,6 @@
 .google-signin:hover{background:#5d70cb}
 .google-signin:disabled{opacity:.55;cursor:wait}
 @media(max-width:720px){.cloud-auth-bar{align-items:flex-start;flex-direction:column}.cloud-auth-bar button{width:100%}}
+
+.vault-warning{color:#fbbf24!important}
+.vault-ready{color:#86efac!important}
