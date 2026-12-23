@@ -33,3 +33,17 @@ export async function callDehiaApi(action, { method = "GET", body, query = {} } 
   if (!response.ok) throw new Error(payload.error || "DEHIAGPT cloud request failed (" + response.status + ").");
   return payload;
 }
+
+export async function checkDehiaVault() {
+  if (!cloudConfigured) return { vaultConfigured: false, reason: "cloud-not-configured" };
+  try {
+    const response = await fetch(url + "/functions/v1/dehiagpt-api?action=health", {
+      method: "GET",
+      headers: { apikey: key },
+    });
+    const result = await response.json().catch(() => ({}));
+    return { vaultConfigured: response.ok && result.vaultConfigured === true, reason: result.reason || (response.ok ? null : "health-check-failed") };
+  } catch {
+    return { vaultConfigured: false, reason: "health-check-unavailable" };
+  }
+}
