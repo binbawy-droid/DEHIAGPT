@@ -39,7 +39,15 @@ async function safeWorkspacePath(project, relativePath = ".", allowMissing = fal
     return target;
   } catch (error) {
     if (!allowMissing || error.code !== "ENOENT") throw error;
-    const parentReal = await fs.realpath(path.dirname(target));
+    let ancestor = path.dirname(target);
+    let parentReal;
+    while (true) {
+      try { parentReal = await fs.realpath(ancestor); break; }
+      catch (parentError) {
+        if (parentError.code !== "ENOENT" || ancestor === root) throw parentError;
+        ancestor = path.dirname(ancestor);
+      }
+    }
     if (parentReal !== rootReal && !parentReal.startsWith(rootReal + path.sep)) throw new Error("Blocked: parent path escapes the active project.");
     return target;
   }
