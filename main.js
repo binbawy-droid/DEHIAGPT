@@ -253,6 +253,38 @@ ipcMain.handle("files:write", async (_event, project, relative, content) => {
   return "Saved " + relative;
 });
 
+ipcMain.handle("files:create", async (_event, project, folder, name, kind) => {
+  const root = safePath(PROJECTS_ROOT, project);
+  const cleanName = String(name || "").trim();
+  if (!/^[\w .()-]{1,100}$/.test(cleanName) || cleanName === "." || cleanName === "..") throw new Error("Use a simple file or folder name.");
+  const parent = safePath(root, folder || ".");
+  const target = safePath(parent, cleanName);
+  if (kind === "directory") {
+    await fs.mkdir(target);
+    return { path: path.relative(root, target).replace(/\\/g, "/"), type: "directory" };
+  }
+  if (kind !== "file") throw new Error("Unsupported workspace item type.");
+  const handle = await fs.open(target, "wx");
+  await handle.close();
+  return { path: path.relative(root, target).replace(/\\/g, "/"), type: "file" };
+});
+ipcMain.handle("files:delete", async (_event, project, relative) => {
+  const root = safePath(PROJECTS_ROOT, project);
+  if (!relative || relative === "." || relative === "..") throw new Error("Select a file inside the project.");
+  const target = safePath(root, relative);
+  const stat = await fs.lstat(target);
+  if (!stat.isFile() || stat.isSymbolicLink()) throw new Error("Only regular files can be deleted from this panel. Folders and links are protected.");
+  const answer = await dialog.showMessageBox(mainWindow, {
+    type: "warning", buttons: ["Delete file", "Cancel"], defaultId: 1, cancelId: 1,
+    title: "Confirm file deletion", message: "Permanently delete this project file?",
+    detail: "File: " + relative + "\\nThis action cannot be undone."
+  });
+  if (answer.response !== 0) return { cancelled: true };
+  await fs.unlink(target);
+  return { deleted: true, path: relative };
+});
+
+
 function runGit(root, args, timeout = 15000) {
   return new Promise((resolve, reject) => {
     execFile("git", args, { cwd: root, windowsHide: true, timeout, maxBuffer: 1024 * 1024, encoding: "utf8" }, (error, stdout, stderr) => {
