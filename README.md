@@ -74,3 +74,46 @@ The Git panel provides repository status, staged and unstaged diff review, recen
 The Bot Runner includes quick presets for build, test, lint, Git status, and Python test commands. Selecting a preset only fills the command field; execution still requires the user to start the process and approve the Windows confirmation dialog. Commands run with the current Windows account permissions.
 
 Project file access validates paths against the selected workspace and checks resolved paths to prevent symbolic-link traversal outside the project. Folder deletion is not exposed in the UI; only regular files can be deleted, after native confirmation.
+
+
+## Google sign-in and cloud synchronization
+
+The hosted browser app uses Supabase Auth with Google OAuth and PKCE. After sign-in, conversations are synchronized to the user's own account. Provider API keys added through the browser are sent directly to the authenticated DEHIAGPT Edge Function and encrypted with AES-256-GCM before storage. Plaintext provider keys are never returned by the API.
+
+### Vercel environment variables
+
+Set these for Production, Preview and Development as appropriate:
+
+- `VITE_SUPABASE_URL=https://fygtqppgzloycrtesumr.supabase.co`
+- `VITE_SUPABASE_ANON_KEY=<Supabase publishable key or legacy anon key>`
+
+These are public client configuration values. Never place the Supabase service-role key or vault master key in Vite or any `VITE_*` variable.
+
+### Supabase Google OAuth configuration
+
+1. In Supabase Dashboard, open Authentication → Providers → Google and enable Google.
+2. Create a Google OAuth 2.0 Web application client in Google Auth Platform.
+3. Add the hosted app origin (for example `https://dehiagpt.vercel.app`) to Authorized JavaScript origins.
+4. Copy the Supabase Google callback URL shown in the provider settings into Google's Authorized redirect URIs.
+5. Save the Google Client ID and Client Secret in the Supabase Google provider settings.
+6. In Authentication → URL Configuration, set the Site URL to the hosted app and add the exact hosted origin to the redirect allowlist. Add localhost only for development.
+
+Google OAuth cannot complete until the project owner supplies and configures a valid Google OAuth Client ID and Client Secret in Supabase. These credentials must not be committed to this repository.
+
+### Edge Function secrets
+
+Set `DEHIAGPT_VAULT_MASTER_KEY` as a Supabase Edge Function secret. It must be exactly 32 cryptographically random bytes, represented as 64 hexadecimal characters. Keep the key outside the repository, Vercel frontend variables, and client code. Losing this key makes previously encrypted provider keys unrecoverable; rotate only with a planned re-encryption migration.
+
+The Edge Function also uses Supabase's built-in `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` environment variables. The service-role key must remain server-side.
+
+### Cloud sync boundaries
+
+- Cloud chat history is scoped by the authenticated Supabase user ID.
+- Browser local cache is namespaced by user ID.
+- Provider API keys are stored only as authenticated, server-encrypted ciphertext.
+- Browser mode uses the cloud gateway for model requests. It does not expose local filesystem, terminal, Git or local coding-agent capabilities; those remain in the Windows desktop app.
+- The Windows desktop app retains its local Windows secure-storage provider flow. Google OAuth web sync is hosted-browser functionality.
+
+### Deployment verification
+
+GitHub Actions builds the Vite web app and Windows NSIS installer. A green CI run and a successful hosted sign-in/provider/chat smoke test are required before marking a release production-ready.
