@@ -156,37 +156,44 @@ Deno.serve(async (req: Request) => {
       const input = await req.json();
       const chats = Array.isArray(input?.chats) ? input.chats.slice(0, 40) : [];
       const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-      let totalBytes = 0;
+      const normalizedChats = chats.filter((chat: any) => uuidPattern.test(String(chat?.id ?? ""))).map((chat: any) => ({
+        id: String(chat.id),
+        title: String(chat?.title ?? "New chat").trim().slice(0, 100) || "New chat",
+        messages: (Array.isArray(chat?.messages) ? chat.messages : [])
+          .filter((message: any) => ["system", "user", "assistant"].includes(message?.role))
+          .slice(-100)
+          .map((message: any) => ({
+            role: message.role,
+            content: String(message.content ?? "").slice(0, 100000),
+          })),
+      }));
+      const totalBytes = normalizedChats.reduce((total: number, chat: any) =>
+        total + chat.messages.reduce((sum: number, message: any) =>
+          sum + new TextEncoder().encode(message.content).length, 0), 0);
+      if (totalBytes > 3 * 1024 * 1024) return json({ error: "Chat sync payload exceeds the 3 MB limit." }, 413);
+
       let saved = 0;
-      for (const chat of chats) {
-        const id = String(chat?.id ?? "");
-        if (!uuidPattern.test(id)) continue;
+      for (const chat of normalizedChats) {
         const existing = await db(
-          `conversations?id=eq.${id}&select=id,user_id`,
+          `conversations?id=eq.${chat.id}&select=id,user_id`,
           "GET", undefined, schemaHeaders,
         );
         if (existing.length && existing[0].user_id !== user.id) {
           return json({ error: "Conversation ownership conflict." }, 403);
         }
-        const title = String(chat?.title ?? "New chat").trim().slice(0, 100) || "New chat";
         await db("conversations?on_conflict=id", "POST", [{
-          id, user_id: user.id, title, updated_at: new Date().toISOString(),
+          id: chat.id, user_id: user.id, title: chat.title, updated_at: new Date().toISOString(),
         }], { ...schemaHeaders, Prefer: "resolution=merge-duplicates,return=representation" });
         await db(
-          `messages?conversation_id=eq.${id}&user_id=eq.${user.id}`,
+          `messages?conversation_id=eq.${chat.id}&user_id=eq.${user.id}`,
           "DELETE", undefined, schemaHeaders,
         );
-        const messages = (Array.isArray(chat?.messages) ? chat.messages : [])
-          .filter((message: any) => ["system", "user", "assistant"].includes(message?.role))
-          .slice(-100)
-          .map((message: any) => ({
-            conversation_id: id,
-            user_id: user.id,
-            role: message.role,
-            content: String(message.content ?? "").slice(0, 100000),
-          }));
-        for (const message of messages) totalBytes += new TextEncoder().encode(message.content).length;
-        if (totalBytes > 3 * 1024 * 1024) return json({ error: "Chat sync payload exceeds the 3 MB limit." }, 413);
+        const messages = chat.messages.map((message: any) => ({
+          conversation_id: chat.id,
+          user_id: user.id,
+          role: message.role,
+          content: message.content,
+        }));
         if (messages.length) await db("messages", "POST", messages, schemaHeaders);
         saved++;
       }
