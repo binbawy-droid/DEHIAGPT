@@ -1,4 +1,6 @@
 import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
+import "./web-runtime.js";
+import { supabase, cloudConfigured } from "./cloud.js";
 import { createRoot } from "react-dom/client";
 import "./app.css";
 import "./plugin-controls.css";
@@ -26,6 +28,7 @@ function App() {
   const [showStudio,setShowStudio]=useState(false),[studioDescription,setStudioDescription]=useState(""),[studioWith3D,setStudioWith3D]=useState(false),[studioBusy,setStudioBusy]=useState(false),[studioStatus,setStudioStatus]=useState("Ready."),[studioResult,setStudioResult]=useState(null);
   const [showBotRunner,setShowBotRunner]=useState(false),[botCommand,setBotCommand]=useState("npm run dev"),[botLogs,setBotLogs]=useState("Bot runner ready. Commands require Windows approval.\\n"),[botRunning,setBotRunning]=useState(false);
   const [botProfiles,setBotProfiles]=useState([]),[botProfileName,setBotProfileName]=useState(""),[botProfileCategory,setBotProfileCategory]=useState("Development");
+  const [authUser,setAuthUser]=useState(null),[authBusy,setAuthBusy]=useState(false),[authMessage,setAuthMessage]=useState("");
   const endRef=useRef(null);
   const latest=useRef({chatId,chats});
   latest.current={chatId,chats};
@@ -90,6 +93,64 @@ function App() {
       }
     })();
   },[]);
+  useEffect(()=>{
+    if(!supabase)return;
+    let active=true;
+    const applySession=async session=>{
+      if(!active)return;
+      const user=session?.user||null;
+      setAuthUser(user);
+      if(user){
+        setAuthMessage("Signed in. Loading your cloud workspace…");
+        try{
+          const history=await window.cyberspace.loadChats();
+          if(!active)return;
+          setChats(history||[]);
+          setChatId(null);
+          setMessages([]);
+          await refreshProviders();
+          setAuthMessage("Cloud sync is active for "+(user.email||"your account")+".");
+        }catch(error){if(active)setAuthMessage("Cloud sync could not load: "+error.message);}
+      }else{
+        setAuthMessage("");
+        setChats([]);
+        setChatId(null);
+        setMessages([]);
+        setProviders([]);
+        setModels([]);
+        setKeys({});
+      }
+    };
+    supabase.auth.getSession().then(({data,error})=>{
+      if(error){setAuthMessage(error.message);return;}
+      applySession(data.session);
+    }).catch(error=>setAuthMessage(error.message));
+    const {data:{subscription}}=supabase.auth.onAuthStateChange((_event,session)=>{
+      Promise.resolve().then(()=>applySession(session));
+    });
+    return ()=>{active=false;subscription.unsubscribe();};
+  },[]);
+  async function signInWithGoogle(){
+    if(!supabase||window.location.protocol==="file:")return;
+    setAuthBusy(true);setAuthMessage("Opening Google sign-in…");
+    try{
+      const {error}=await supabase.auth.signInWithOAuth({
+        provider:"google",
+        options:{
+          redirectTo:window.location.origin,
+          queryParams:{access_type:"offline",prompt:"select_account"},
+        },
+      });
+      if(error)throw error;
+    }catch(error){setAuthMessage("Google sign-in failed: "+error.message);setAuthBusy(false);}
+  }
+  async function signOutCloud(){
+    if(!supabase)return;
+    setAuthBusy(true);
+    try{const {error}=await supabase.auth.signOut();if(error)throw error;setAuthMessage("Signed out. Local desktop data is unchanged.");}
+    catch(error){setAuthMessage("Sign-out failed: "+error.message);}
+    finally{setAuthBusy(false);}
+  }
   async function attachFiles(){try{const selected=await window.cyberspace.openFiles();if(!selected.length)return;setAttachments(old=>[...old,...selected.filter(x=>!old.some(y=>y.path===x.path))]);setStatus(selected.length+" file(s) selected");}catch(e){setStatus("File selection failed: "+e.message);}}
   async function ingestPdf(){
     if(pdfBusy)return;
@@ -112,8 +173,8 @@ function App() {
     }catch(e){setStatus("PDF selection failed: "+e.message);}
     finally{setPdfBusy(false);}
   }
-  function send(){const text=prompt.trim();if((!text&&!attachments.some(x=>x.content))||busy)return;if(!model){setStatus("Add a provider key and select a model.");return;}const [providerId,...rest]=model.split(":");const id=chatId||String(Date.now());setChatId(id);const fileContext=attachments.filter(x=>typeof x.content==="string").map(x=>"ATTACHED FILE: "+x.name+"\\n"+x.content).join("\\n\\n");const errors=attachments.filter(x=>x.error).map(x=>x.name+": "+x.error);const fullText=[text,fileContext,errors.length?"Files not attached: "+errors.join("; "):""].filter(Boolean).join("\\n\\n");const next=[...messages,{role:"user",content:fullText}];setMessages(next);setPrompt("");setAttachments([]);setBusy(true);setStatus("Generating…");window.cyberspace.sendChat({providerId,model:rest.join(":")||"auto",messages:next,project,enabledPlugins});}
-  async function newChat(){if(chatId&&messages.length)await saveHistory();setChatId(String(Date.now()));setMessages([]);setStatus("New chat");}
+  function send(){const text=prompt.trim();if((!text&&!attachments.some(x=>x.content))||busy)return;if(!model){setStatus("Add a provider key and select a model.");return;}const [providerId,...rest]=model.split(":");const id=chatId||crypto.randomUUID();setChatId(id);const fileContext=attachments.filter(x=>typeof x.content==="string").map(x=>"ATTACHED FILE: "+x.name+"\\n"+x.content).join("\\n\\n");const errors=attachments.filter(x=>x.error).map(x=>x.name+": "+x.error);const fullText=[text,fileContext,errors.length?"Files not attached: "+errors.join("; "):""].filter(Boolean).join("\\n\\n");const next=[...messages,{role:"user",content:fullText}];setMessages(next);setPrompt("");setAttachments([]);setBusy(true);setStatus("Generating…");window.cyberspace.sendChat({providerId,model:rest.join(":")||"auto",messages:next,project,enabledPlugins});}
+  async function newChat(){if(chatId&&messages.length)await saveHistory();setChatId(crypto.randomUUID());setMessages([]);setStatus("New chat");}
   async function createProject(){const name=window.prompt("New project folder name:");if(!name)return;try{const p=await window.cyberspace.createProject(name);setProjects(await window.cyberspace.listProjects());setProject(p);setFolderPath(".");setFile("");setFileText("");await loadFiles(p,".");setStatus("Created "+p);}catch(e){setStatus(e.message);}}
   async function openFile(path){try{setFileText(await window.cyberspace.readFile(project,path));setFile(path);setStatus("Opened "+path);}catch(e){setStatus(e.message);}}
   async function openFolder(path){setFolderPath(path);setFile("");setFileText("");await loadFiles(project,path);}
@@ -145,6 +206,10 @@ function App() {
       <div className="sidebar-bottom"><div className="section-label">ACTIVE PROJECT</div><select value={project} onChange={e=>{setProject(e.target.value);setFile("");setFileText("");setFolderPath(".");loadFiles(e.target.value,".");}}>{projects.map(p=><option key={p}>{p}</option>)}</select><button className="subtle-button" onClick={createProject}>＋ New project</button><div className="side-note">Local workspace · Your files stay on this PC</div></div>
     </aside>
     <main className="main"><header className="topbar"><div><span className="eyebrow">AI SOFTWARE ENGINEERING</span><h1>Workspace</h1></div><div className="top-actions"><span className="connection">{connected?"Connected":"API key missing"}</span><label className="model-picker"><span>Model:</span><select value={model} onChange={e=>setModel(e.target.value)}>{models.map(m=><option key={m.value} value={m.value}>{m.label}</option>)}</select></label>{route&&<span className="route-badge">{route}</span>}<button className="secondary" onClick={()=>setDeveloperMode(v=>!v)}>Developer Mode {developerMode?"ON":"OFF"}</button><button className="secondary" onClick={()=>setShowProviders(true)}>Providers & API keys</button><button className="secondary" onClick={openAgents}>Coding agents</button><button className="secondary" onClick={()=>{setShowBotRunner(true);}}>Bot Runner</button><button className="secondary" onClick={()=>{setShowStudio(true);setStudioStatus("Ready.");}}>3D Website Studio</button><button className="secondary" onClick={sessionKey}>API KEY</button><button className="secondary" onClick={refreshProviders}>Refresh models</button><button className="secondary" onClick={()=>setShowFiles(!showFiles)}>Project files</button><button className="secondary" onClick={openGit}>Git</button><button className="secondary" onClick={()=>{setBotCommand("npm run build");setShowBotRunner(true);}}>Test & Build</button></div></header>
+    {window.location.protocol!=="file:"&&<section className="cloud-auth-bar">
+      <div className="cloud-auth-copy"><strong>DEHIAGPT Cloud Sync</strong><span>{!cloudConfigured?"Cloud connection is not configured. Add the Vercel VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY environment variables.":authUser?"Signed in as "+(authUser.email||"Google account")+" · conversations and provider keys sync securely.":"Sign in with Google to sync conversations and encrypted provider keys across devices."}</span>{authMessage&&<small>{authMessage}</small>}</div>
+      {cloudConfigured&&(!authUser?<button className="google-signin" disabled={authBusy} onClick={signInWithGoogle}>{authBusy?"Connecting…":"Continue with Google"}</button>:<button className="secondary" disabled={authBusy} onClick={signOutCloud}>Sign out</button>)}
+    </section>}
       {developerMode&&<section className="developer-panel" style={{display:"flex",flexDirection:"column",gap:7,padding:"12px 18px",margin:"0 18px 12px",border:"1px solid var(--border)",borderRadius:10,background:"var(--panel)",fontSize:12}}><strong>DEVELOPER MODE · API ROUTING</strong><span>Default provider: Google Gemini</span><span>Endpoint: https://generativelanguage.googleapis.com/v1beta/openai</span><span>Inference: hosted Google API · streaming enabled · local Ollama excluded from chat</span><span>Credential: {keys.google?"Gemini key stored securely on this device":"Gemini API key required — use API KEY or Providers & API keys"}</span><span>Selected model: {model||"No model selected"}</span></section>}\n      <section className="content"><section className="chat-panel"><div className="messages">{messages.length?messages.filter(m=>["user","assistant"].includes(m.role)).map((m,i)=><Suspense key={i} fallback={<article className="message"><div className="body">Loading message renderer…</div></article>}><MessageItem message={m}/></Suspense>):<div className="welcome dehia-welcome"><div className="dehia-orb"><span>✦</span></div><h2>Welcome to your AI coding co-pilot</h2><p>I am DEHIAGPT. Ask me to write code, plan a project, debug an issue, or explore an idea.</p><div className="welcome-cards"><button className="welcome-card" onClick={()=>setPrompt("Explain this code and identify possible bugs: ")}><strong>⌘　Explain this Code</strong><span>Understand a code snippet, trace its logic, and find bugs.</span></button><button className="welcome-card" onClick={()=>setPrompt("Help me plan a software project. Create a practical implementation plan with milestones: ")}><strong>◉　Plan a Project</strong><span>Turn an idea into a clear, achievable development plan.</span></button><button className="welcome-card" onClick={()=>setPrompt("Brainstorm useful software product ideas I can build and sell: ")}><strong>✧　Brainstorm Ideas</strong><span>Explore product ideas, features, and technical approaches.</span></button></div></div>}<div ref={endRef}/></div>
         <div className="composer-wrap"><div className="composer">
           {attachments.length>0&&<div className="attachment-list">{attachments.map((a,i)=><span className="attachment-chip" key={a.path}>{a.name}{a.error?" — "+a.error:""}<button onClick={()=>setAttachments(old=>old.filter((_,n)=>n!==i))} aria-label={"Remove "+a.name}>×</button></span>)}</div>}
