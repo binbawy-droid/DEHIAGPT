@@ -59,4 +59,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Check Edge Function and provider adapters
-        run: deno check --no-lock supabase/functions/dehiagpt-api/index.ts
+        run: deno check --no-config --no-lock supabase/functions/dehiagpt-api/index.ts
