@@ -281,7 +281,6 @@ ipcMain.handle("files:create", async (_event, project, folder, name, kind) => {
   const root = safePath(PROJECTS_ROOT, project);
   const cleanName = String(name || "").trim();
   if (!/^[\w .()-]{1,100}$/.test(cleanName) || cleanName === "." || cleanName === "..") throw new Error("Use a simple file or folder name.");
-  const parent = await safeWorkspacePath(project, folder || ".");
   const target = await safeWorkspacePath(project, path.join(folder || ".", cleanName), true);
   if (kind === "directory") {
     await fs.mkdir(target);
@@ -301,7 +300,7 @@ ipcMain.handle("files:delete", async (_event, project, relative) => {
   const answer = await dialog.showMessageBox(mainWindow, {
     type: "warning", buttons: ["Delete file", "Cancel"], defaultId: 1, cancelId: 1,
     title: "Confirm file deletion", message: "Permanently delete this project file?",
-    detail: "File: " + relative + "\\nThis action cannot be undone."
+    detail: "File: " + relative + "\nThis action cannot be undone."
   });
   if (answer.response !== 0) return { cancelled: true };
   await fs.unlink(target);
